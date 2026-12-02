@@ -1,5 +1,6 @@
 import 'package:gobox/clash/clash.dart';
 import 'package:gobox/common/common.dart';
+import 'package:gobox/enum/enum.dart';
 import 'package:gobox/models/models.dart';
 import 'package:gobox/providers/providers.dart';
 import 'package:gobox/widgets/widgets.dart';
@@ -30,7 +31,7 @@ class _RouteTracePageState extends ConsumerState<RouteTracePage>
   static int _lastPort = 443;
 
   @override
-  String get historyKey => 'route';
+  ToolHistoryKey get historyKey => ToolHistoryKey.route;
 
   final _controller = TextEditingController();
   late String _network = switch (widget.initialNetwork?.toLowerCase()) {

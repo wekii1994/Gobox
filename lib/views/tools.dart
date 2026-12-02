@@ -14,6 +14,7 @@ import 'package:gobox/views/config/config.dart';
 import 'package:gobox/views/config/experimental.dart';
 import 'package:gobox/views/config/general.dart';
 import 'package:gobox/views/config/network.dart';
+import 'package:gobox/views/config/dns.dart';
 import 'package:gobox/views/config/ntp.dart';
 import 'package:gobox/views/config/sniffer.dart';
 import 'package:gobox/views/config/tunnel.dart';
@@ -1064,6 +1065,15 @@ class _ToolViewState extends ConsumerState<ToolsView> {
         ),
       ),
     ]);
+
+    items.add(
+      _SearchItem(
+        title: 'DNS',
+        subtitle: appLocalizations.dnsDesc,
+        category: configCategory,
+        onTap: (context, _) => showDnsConfig(context),
+      ),
+    );
 
     final ntpCategory = '$configCategory/NTP';
     items.addAll([

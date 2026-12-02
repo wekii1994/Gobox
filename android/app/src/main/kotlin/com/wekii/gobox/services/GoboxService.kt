@@ -9,8 +9,10 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import com.wekii.gobox.GlobalState
+import com.wekii.gobox.RunState
 import com.wekii.gobox.core.Core
 import com.wekii.gobox.models.VpnOptions
+import com.wekii.gobox.plugins.VpnPlugin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,13 +30,16 @@ class GoboxService : Service(), BaseServiceInterface {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     Intent.ACTION_SCREEN_OFF -> {
-                        GlobalState.getCurrentVPNPlugin()?.notifyScreenStateChanged(false)
+                        VpnPlugin.notifyScreenStateChanged(false)
+                        VpnPlugin.updateSpeedTicker(false)
                         return
                     }
                     Intent.ACTION_SCREEN_ON -> {
-                        GlobalState.getCurrentVPNPlugin()?.notifyScreenStateChanged(true)
+                        VpnPlugin.notifyScreenStateChanged(true)
+                        VpnPlugin.updateSpeedTicker(true)
                     }
                 }
+                if (GlobalState.currentRunState != RunState.START && !GlobalState.isSmartStopped) return
                 notificationHelper.resetNotificationBuilder(clearLastText = true)
                 CoroutineScope(Dispatchers.Main).launch {
                     startForeground()
@@ -51,7 +56,7 @@ class GoboxService : Service(), BaseServiceInterface {
         fairMemoryHelper.register(
             context = this,
             onTrim = {
-                GlobalState.getCurrentVPNPlugin()?.requestGc()
+                VpnPlugin.requestGc()
                 Core.purge(all = true)
             },
             onKill = { /* system will kill process; service has no extra state to save */ }
@@ -92,7 +97,7 @@ class GoboxService : Service(), BaseServiceInterface {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level == 10 || level == 15 || level >= 40) {
-            GlobalState.getCurrentVPNPlugin()?.requestGc()
+            VpnPlugin.requestGc()
             GlobalState.notifyLowMemory()
             Core.purge(all = false)
         }

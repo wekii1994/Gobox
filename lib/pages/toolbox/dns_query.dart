@@ -1,5 +1,6 @@
 import 'package:gobox/clash/clash.dart';
 import 'package:gobox/common/common.dart';
+import 'package:gobox/enum/enum.dart';
 import 'package:gobox/models/models.dart';
 import 'package:gobox/providers/providers.dart';
 import 'package:gobox/state.dart';
@@ -58,7 +59,7 @@ class _DnsQueryPageState extends ConsumerState<DnsQueryPage>
   int _serial = 0;
 
   @override
-  String get historyKey => 'dns';
+  ToolHistoryKey get historyKey => ToolHistoryKey.dns;
 
   @override
   void initState() {
@@ -405,7 +406,7 @@ String? _routeTip(DnsQueryResult result) {
     _ => null,
   };
   if (mode == null) return null;
-  final hosts = result.route == 'hosts';
+  final hosts = result.outboundHosts;
   final outbound = switch (result.outboundType) {
     '' => null,
     'Direct' =>

@@ -1,3 +1,33 @@
+## 🚀 Gobox v1.20.3-1 更新说明
+
+本版本已将 Gobox 同步并适配至上游 Bettbox 正式版 `v1.20.3`（包含 `v1.20.2` 至 `v1.20.3`，基于 Flutter `3.47.9`），完整保留并适配 Gobox 专属功能：
+
+### 🛠️ 同步适配与边界修复
+1. **适配 Android 单进程 FFI 与原生 ColdStart 架构**
+   - 同步上游移除 Dart 后台 `_service` isolate 及 `lib/plugins/vpn.dart`，全面接入原生 Kotlin `ColdStart` / `SmartAutoStop` 与单引擎 FFI。
+   - 修正 `android/core/src/main/cpp/core.cpp` 中新增 JNI 函数符号（`releaseCodePages`、`fillTraffic`、`quickStart`、`getAndroidVpnOptions`、`updateDns`、`startListener`、`stopListener`、`forceGc`）至 `com.wekii.gobox`，并同步迁移 `ColdStart`、`SmartAutoStop`、`HomeWidgets` 等包名与组件标识。
+   - 适配 `VpnPlugin.handleUpdateNotificationNode` 切换至 `Core.readTraffic` 高效轮询，同步 `GoboxService` 与 `GoboxVpnService` 的息屏/亮屏网速 Ticker 与运行态防护；在冷启动路径初始化 `GlobalState.currentProfileName` 并移除 `syncColdStart` 中的上游默认名称回退。
+   - 前台与后台保活期间继续通过主引擎 `ClashManager.onGroupsChanged` 与亮屏回调驱动物理出口节点标题同步。
+2. **Go 内核策略组与配置补丁边界整合**
+   - 协调 `core/Clash.Meta/adapter/outboundgroup/urltest.go` 中 Gobox 被动故障切换通知（`OnGroupNowChanged` / `OnGroupSelectionChanged`）与上游 `keepDeadFastNode` 逻辑。
+   - 整合 `core/patch.go` 中健康检查间隔/预期状态标准化与上游空策略组清理（`pruneFilteredEmptyGroups`）。
+3. **CI 构建、多语言与专属功能保留**
+   - 保留 Gobox `pageScale` 页面缩放及弹窗坐标对齐、故障转移统计（`FailoverStatsPage`）、并发网络变化探测、应用内更新校验与品牌定制；保留 Gobox Android arm64 构建与签名流程，并合入 `.fvmrc` Flutter 版本锁定及 Maven 镜像加速配置。
+   - 完成 7 国语言 `arb/*.arb`、`l10n.dart` 及新增页面/模型包导入的完整合并与校验。
+
+---
+
+### 🌟 同步上游正式版 v1.20.2 ~ v1.20.3 新特性
+1. **Android 内核服务与资源占用优化**
+   - 原生 FFI 直连与原生 ColdStart/Boot/Widget 启动链路，优化网速通知每秒轮询内存分配及空闲阶段内核与代码页内存回收。
+2. **组网节点与规则能力增强**
+   - 新增 Tailscale / ZeroTier / EasyTier 组网节点配置、运行状态卡片及快捷分流规则添加（Lite 构建自动跳过）。
+   - 支持切换代理模式自动关闭存量连接、规则进程多包名、包内成员分组脚本缓存及规则编辑种子记忆。
+3. **DNS 工具与诊断增强**
+   - 新增 DNS 配置查看页、DNS 解析追踪（DNS Trace）与 Traceroute 路由追踪工具，并支持可选 HWID 订阅请求头。
+
+---
+
 ## 🚀 Gobox v1.20.1-2 更新说明
 
 本版本在 `v1.20.1-1` 同步上游 Bettbox 官方正式版 `v1.20.1`（基于 Flutter 3.47.9）的基础上，完成 Gobox 专属功能与同步适配边界的 Code Review 及问题修复：

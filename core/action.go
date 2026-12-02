@@ -92,17 +92,14 @@ func handleAction(action *Action, result ActionResult) {
 		return
 	case forceGcMethod:
 		var forceFreeOSMemory, purge bool
-		if action.Data != nil {
-			if strVal, ok := action.Data.(string); ok {
-				forceFreeOSMemory = strVal == "true" || strVal == "free"
-				purge = strVal == "true"
-			} else if boolVal, ok := action.Data.(bool); ok {
-				forceFreeOSMemory = boolVal
-				purge = boolVal
-			}
+		if strVal, ok := action.Data.(string); ok {
+			forceFreeOSMemory = strVal == "true" || strVal == "free"
+			purge = strVal == "true"
+		} else if boolVal, ok := action.Data.(bool); ok {
+			forceFreeOSMemory = boolVal
+			purge = boolVal
 		}
-		handleForceGc(forceFreeOSMemory, purge)
-		result.success(true)
+		result.success(handleForceGc(forceFreeOSMemory, purge))
 		return
 	case shutdownMethod:
 		result.success(handleShutdown())
@@ -219,6 +216,12 @@ func handleAction(action *Action, result ActionResult) {
 	case cancelLocalPingMethod:
 		result.success(toolbox.HandleCancelLocalPing())
 		return
+	case startTracerouteMethod:
+		result.success(toolbox.HandleStartTraceroute(action.Data.(string)))
+		return
+	case cancelTracerouteMethod:
+		result.success(toolbox.HandleCancelTraceroute())
+		return
 	case parseNodesMethod:
 		result.success(handleParseNodes(action.Data.(string)))
 		return
@@ -228,11 +231,20 @@ func handleAction(action *Action, result ActionResult) {
 	case testNodeMethod:
 		result.success(toolbox.HandleTestNode(action.Data.(string)))
 		return
+	case getOverlayStatusMethod:
+		result.success(handleGetOverlayStatus(action.Data.(string)))
+		return
+	case pruneOverlayMethod:
+		result.success(handlePruneOverlay(action.Data.(string)))
+		return
 	case routeTraceMethod:
 		result.success(toolbox.HandleRouteTrace(action.Data.(string)))
 		return
 	case dnsQueryMethod:
 		result.success(toolbox.HandleDnsQuery(action.Data.(string)))
+		return
+	case dnsTraceMethod:
+		result.success(toolbox.HandleDnsTrace(action.Data.(string)))
 		return
 	case mrsPrepareMethod:
 		result.success(toolbox.HandleMrsPrepare())

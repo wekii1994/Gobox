@@ -1,8 +1,9 @@
-﻿import 'package:gobox/common/common.dart';
+import 'package:gobox/common/common.dart';
 import 'package:gobox/models/clash_config.dart';
 import 'package:gobox/models/config.dart';
 import 'package:gobox/providers/providers.dart';
 import 'package:gobox/state.dart';
+import 'package:gobox/views/config/dns.dart';
 import 'package:gobox/views/config/general.dart';
 import 'package:gobox/views/config/network.dart';
 import 'package:gobox/views/config/ntp.dart';
@@ -76,6 +77,17 @@ class _ConfigViewState extends State<ConfigView> {
           ],
           builder: (_) => const NetworkListView(),
         ),
+      ),
+      ListItem(
+        title: const Text('DNS'),
+        subtitle: Text(appLocalizations.dnsDesc),
+        leading: const AppIcon(Icons.dns_outlined),
+        trailing: AppIcon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: context.colorScheme.onSurfaceVariant.opacity60,
+        ),
+        onTap: () => showDnsConfig(context),
       ),
       ListItem.next(
         title: const Text('NTP'),

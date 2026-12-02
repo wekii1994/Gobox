@@ -50,6 +50,7 @@ const configKey = 'config';
 const customSidebarIconKey = 'custom_sidebar_icon';
 const customDashboardTitleKey = 'custom_dashboard_title';
 const lastManagedScriptVersionKey = 'last_managed_script_version';
+const scriptCacheVersion = 1;
 const restartAutoStartKey = 'restart_auto_start';
 const double dialogCommonWidth = 300;
 const repository = 'wekii1994/Gobox';
@@ -136,10 +137,6 @@ const defaultPrimaryColor = 0xFF00897B;
 
 const maxLength = 1024;
 const maxLogLength = 1024;
-
-final mainIsolate = 'GoboxMainIsolate';
-
-final serviceIsolate = 'GoboxServiceIsolate';
 
 const defaultPrimaryColors = [
   0xFF1E293B,

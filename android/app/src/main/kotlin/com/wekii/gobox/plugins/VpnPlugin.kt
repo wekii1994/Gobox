@@ -23,19 +23,15 @@ import com.wekii.gobox.RunState
 import com.wekii.gobox.core.Core
 import com.wekii.gobox.extensions.awaitResult
 import com.wekii.gobox.extensions.asSocketAddressText
-import com.wekii.gobox.extensions.resolveDns
 import com.wekii.gobox.extensions.trafficSpeedInfo
+import com.wekii.gobox.extensions.resolveDns
 import com.wekii.gobox.models.StartForegroundParams
 import com.wekii.gobox.models.VpnOptions
+import com.wekii.gobox.modules.SmartAutoStop
 import com.wekii.gobox.modules.SuspendModule
 import com.wekii.gobox.services.BaseServiceInterface
 import com.wekii.gobox.services.GoboxService
 import com.wekii.gobox.services.GoboxVpnService
-import com.google.gson.Gson
-import io.flutter.embedding.engine.plugins.FlutterPlugin
-import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -48,12 +44,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.InetSocketAddress
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.withLock
 
-data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+data object VpnPlugin {
     @Volatile
     private var goBoxService: BaseServiceInterface? = null
     @Volatile
@@ -63,8 +58,9 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var isBind = false
     private val isBinding = AtomicBoolean(false)
 
-    private var job = SupervisorJob()
-    private var scope = CoroutineScope(Dispatchers.Default + job as kotlin.coroutines.CoroutineContext)
+    val isConnecting: Boolean get() = isBinding.get() || goBoxService != null
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastStartForegroundParams: StartForegroundParams? = null
     private val uidPageNameMap = ConcurrentHashMap<Int, String>()
     private var suspendModule: SuspendModule? = null
@@ -89,9 +85,6 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private var bindTimeoutJob: Job? = null
-    private val attachedMessengers = Collections.newSetFromMap(ConcurrentHashMap<BinaryMessenger, Boolean>())
-    private val channelMap = ConcurrentHashMap<BinaryMessenger, MethodChannel>()
-    private val activeChannels = CopyOnWriteArrayList<MethodChannel>()
     private val networkCallbackRegistered = AtomicBoolean(false)
 
     private val connection = object : ServiceConnection {
@@ -121,24 +114,8 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
-        val isFirstAttach = attachedMessengers.isEmpty()
-        attachedMessengers.add(flutterPluginBinding.binaryMessenger)
-
-        if (job.isCancelled) {
-            job = SupervisorJob()
-            scope = CoroutineScope(Dispatchers.Default + job as kotlin.coroutines.CoroutineContext)
-        }
-
-        val channel = MethodChannel(flutterPluginBinding.binaryMessenger, "vpn")
-        channel.setMethodCallHandler(this)
-        channelMap[flutterPluginBinding.binaryMessenger] = channel
-        activeChannels.add(channel)
-
-        if (isFirstAttach) {
-            scope.launch { registerNetworkCallback() }
-        }
-
+    fun attach() {
+        registerNetworkCallback()
         scope.launch {
             var dns = when {
                 lastDns.isNotBlank() -> lastDns
@@ -149,11 +126,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 dns = getCurrentDns()
                 if (dns.isNotBlank()) lastDns = dns
             }
-            withContext(Dispatchers.Main) {
-                runCatching {
-                    channel.invokeMethod("dnsChanged", dns)
-                }
-            }
+            Core.setDns(dns)
         }
 
         if (GlobalState.currentRunState == RunState.START && goBoxService == null) {
@@ -162,115 +135,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    override fun onDetachedFromEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
-        attachedMessengers.remove(flutterPluginBinding.binaryMessenger)
-        channelMap.remove(flutterPluginBinding.binaryMessenger)?.let { channel ->
-            channel.setMethodCallHandler(null)
-            activeChannels.remove(channel)
-        }
-
-        if (attachedMessengers.isEmpty()) {
-            unRegisterNetworkCallback()
-            job.cancel()
-        }
-    }
-
-    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        when (call.method) {
-            "start" -> {
-                try {
-                    val data = call.argument<String>("data")
-                    if (data == null) {
-                        result.error("INVALID_ARGUMENT", "data parameter is required", null)
-                        return
-                    }
-                    val vpnOptions = Gson().fromJson(data, VpnOptions::class.java)
-                    result.success(handleStart(vpnOptions))
-                } catch (e: Exception) {
-                    android.util.Log.e("VpnPlugin", "Failed to start VPN: ${e.message}")
-                    result.error("PARSE_ERROR", "Failed to parse VpnOptions: ${e.message}", null)
-                }
-            }
-
-            "stop" -> {
-                handleStop()
-                result.success(true)
-            }
-
-            "getLocalIpAddresses" -> {
-                result.success(getLocalIpAddresses())
-            }
-
-            "getLocalGateways" -> {
-                result.success(getLocalGateways())
-            }
-
-            "getCurrentDns" -> {
-                result.success(getCurrentDns())
-            }
-
-            "hasPhysicalNetwork" -> {
-                result.success(getActivePhysicalNetworks().isNotEmpty())
-            }
-
-            "quickResponse" -> {
-                handleQuickResponse()
-                result.success(true)
-            }
-
-            "isSmartStopped" -> {
-                result.success(GlobalState.isSmartStopped)
-            }
-
-            "isSmartStopOverride" -> {
-                result.success(GlobalState.smartStopOverride)
-            }
-
-            "clearSmartStopOverride" -> {
-                GlobalState.smartStopOverride = false
-                result.success(true)
-            }
-
-            "smartStop" -> {
-                handleSmartStop()
-                result.success(true)
-            }
-
-            "smartResume" -> {
-                val data = call.argument<String>("data")
-                result.success(handleSmartResume(Gson().fromJson(data, VpnOptions::class.java)))
-            }
-            "updateNotificationTitle" -> {
-                handleUpdateNotificationTitle(
-                    call.argument<String>("profileName") ?: ""
-                )
-                result.success(true)
-            }
-
-            "updateNotificationNode" -> {
-                handleUpdateNotificationNode(
-                    call.argument<String>("nodeName") ?: ""
-                )
-                result.success(true)
-            }
-
-            "updateNotificationSpeed" -> {
-                handleUpdateNotificationSpeed(
-                    call.argument<String>("profileName") ?: "",
-                    call.argument<String>("speedInfo") ?: ""
-                )
-                result.success(true)
-            }
-
-            "status" -> {
-                result.success(GlobalState.currentRunState == RunState.START)
-            }
-
-            else -> {
-                result.notImplemented()
-            }
-        }
-    }
+    fun hasPhysicalNetwork(): Boolean = getActivePhysicalNetworks().isNotEmpty()
 
     private fun getActivePhysicalNetworks(): Set<Network> {
         val current = networks
@@ -390,25 +255,27 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private fun handleStartVpn() {
         GlobalState.getCurrentAppPlugin()?.requestVpnPermission {
             handleStartService()
-        }
+        } ?: handleStartService()
     }
 
     fun requestGc() {
-        invokeDart("gc")
+        scope.launch { Core.gc() }
     }
 
     fun onUpdateNetwork() {
         val dns = getCurrentDns()
         if (dns == lastDns) return
         lastDns = dns
-        invokeDart("dnsChanged", dns)
+        Core.setDns(dns)
     }
 
     fun notifyScreenStateChanged(isOn: Boolean) {
         Core.screenStateChanged(isOn)
-        invokeDart("screenStateChanged", isOn)
         ServicePlugin.notifyScreenStateChanged(isOn)
-        if (isOn) {
+    }
+
+    fun updateSpeedTicker(isScreenOn: Boolean) {
+        if (isScreenOn) {
             ensureSpeedTicker()
         } else {
             stopSpeedTicker()
@@ -443,14 +310,14 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             networks.add(network)
-            invokeDart("networkChanged")
+            SmartAutoStop.check()
         }
 
         override fun onLost(network: Network) {
             networks.remove(network)
             networkDnsMap.remove(network)
             onUpdateNetwork()
-            invokeDart("networkChanged")
+            SmartAutoStop.check()
         }
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
@@ -533,10 +400,10 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
         defaultNetworkChangedAt = SystemClock.elapsedRealtime()
         ServicePlugin.notifyNetworkChanged()
-        invokeDart("networkChanged", true)
+        SmartAutoStop.check(defaultChanged = true)
     }
 
-    private fun handleQuickResponse() {
+    fun handleQuickResponse() {
         if (GlobalState.currentRunState != RunState.START) return
         if (defaultNetworkChangedAt <= maxOf(tunStartedAt, quickResponseAt)) return
         quickResponseAt = SystemClock.elapsedRealtime()
@@ -544,22 +411,8 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         scope.launch { Core.onNetworkChanged() }
     }
 
-    fun requestSmartAutoStopCheck() = invokeDart("networkChanged")
+    fun requestSmartAutoStopCheck() = SmartAutoStop.check()
 
-    private fun invokeDart(method: String, arguments: Any? = null) {
-        if (activeChannels.isEmpty()) return
-        scope.launch {
-            withContext(Dispatchers.Main) {
-                activeChannels.forEach { channel ->
-                    runCatching { channel.invokeMethod(method, arguments) }
-                        .onFailure {
-                            android.util.Log.w("VpnPlugin", "invokeDart($method) failed: ${it.message}")
-                        }
-                }
-            }
-        }
-    }
-    
     private suspend fun startForeground() {
         val shouldUpdate = GlobalState.runLock.withLock {
             GlobalState.currentRunState == RunState.START || GlobalState.isSmartStopped
@@ -601,8 +454,13 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         if (nodeName.isBlank()) return
         GlobalState.currentProfileName = nodeName
         if (GlobalState.isSpeedNotificationEnabled) {
-            val speedInfo = Core.trafficJson()?.let(::trafficSpeedInfo)
-            updateNotificationSpeed(nodeName, speedInfo ?: "0.00B↑ 0.00B↓")
+            val trafficPair = LongArray(2)
+            val speedInfo = if (Core.readTraffic(trafficPair)) {
+                trafficSpeedInfo(trafficPair[0], trafficPair[1])
+            } else {
+                "0.00B↑ 0.00B↓"
+            }
+            updateNotificationSpeed(nodeName, speedInfo)
             ensureSpeedTicker()
         } else {
             updateNotificationTitle(nodeName)
@@ -625,22 +483,32 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private fun ensureSpeedTicker() {
         synchronized(speedTickerLock) {
             if (!GlobalState.isSpeedNotificationEnabled) return
+            if (GlobalState.currentRunState != RunState.START) return
             if (speedTickerJob?.isActive == true) return
+            if (!isInteractive()) return
             speedTickerJob = scope.launch {
+                val trafficPair = LongArray(2)
+                var lastUp = -1L
+                var lastDown = -1L
+                var lastProfile = ""
                 while (isActive) {
                     delay(1000)
-                    if (!GlobalState.isSpeedNotificationEnabled ||
-                        GlobalState.currentRunState != RunState.START ||
-                        goBoxService == null ||
-                        !isInteractive()
-                    ) {
-                        break
+                    if (!GlobalState.isSpeedNotificationEnabled || !isInteractive()) break
+                    if (GlobalState.currentRunState == RunState.STOP) break
+                    if (GlobalState.currentRunState != RunState.START || goBoxService == null) {
+                        continue
                     }
-                    val speedInfo = Core.trafficJson()?.let(::trafficSpeedInfo) ?: continue
-                    if (!GlobalState.isSpeedNotificationEnabled || !isActive) {
-                        break
+                    if (!Core.readTraffic(trafficPair)) continue
+                    val up = trafficPair[0]
+                    val down = trafficPair[1]
+                    val profileName = GlobalState.currentProfileName
+                    if (up == lastUp && down == lastDown && profileName == lastProfile) {
+                        continue
                     }
-                    updateNotificationSpeed(GlobalState.currentProfileName, speedInfo)
+                    lastUp = up
+                    lastDown = down
+                    lastProfile = profileName
+                    applyNotificationSpeed(profileName, trafficSpeedInfo(up, down))
                 }
             }
         }
@@ -650,6 +518,14 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         synchronized(speedTickerLock) {
             speedTickerJob?.cancel()
             speedTickerJob = null
+        }
+    }
+
+    private suspend fun applyNotificationSpeed(profileName: String, speedInfo: String) {
+        runCatching {
+            goBoxService?.updateNotificationSpeed(profileName, speedInfo)
+        }.onFailure {
+            android.util.Log.e("VpnPlugin", "updateNotificationSpeed error: ${it.message}")
         }
     }
 
@@ -834,10 +710,10 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             return
         }
 
-        GlobalState.runLock.withLock {
+        val started = GlobalState.runLock.withLock {
             if (GlobalState.currentRunState != RunState.START) {
                 Core.stopTun()
-                return@withLock
+                return@withLock false
             }
             scope.launch {
                 startForeground()
@@ -849,8 +725,10 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 suspendModule = SuspendModule(GoboxApplication.getAppContext())
                 suspendModule?.install()
             }
+            true
         }
         onUpdateNetwork()
+        if (started) ServicePlugin.notifyRunStateChanged(RunState.START)
     }
 
     private fun startStickyService() {
@@ -961,9 +839,15 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             GlobalState.updateIsStopping(false)
             delay(200)
             withContext(Dispatchers.Main) {
-                GlobalState.handleTryDestroy()
+                releaseIdleNetworkCallback()
             }
         }
+    }
+
+    private fun releaseIdleNetworkCallback() {
+        if (GlobalState.flutterEngine != null) return
+        if (GlobalState.currentRunState != RunState.STOP || GlobalState.isSmartStopped) return
+        unRegisterNetworkCallback()
     }
 
     fun handleSmartStop() {
@@ -972,6 +856,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             GlobalState.updateRunState(RunState.STOP)
             GlobalState.isSmartStopped = true
         }
+        stopSpeedTicker()
         suspendModule?.uninstall()
         suspendModule = null
         Core.stopTun()
