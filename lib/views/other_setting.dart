@@ -1,13 +1,11 @@
-﻿import 'package:gobox/common/common.dart';
+import 'package:gobox/common/common.dart';
 import 'package:gobox/common/network_matcher.dart';
 import 'package:gobox/enum/enum.dart';
-import 'package:gobox/models/models.dart';
 import 'package:gobox/plugins/app.dart';
 import 'package:gobox/plugins/service.dart';
 import 'package:gobox/providers/providers.dart';
 import 'package:gobox/state.dart';
 import 'package:gobox/widgets/widgets.dart';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -369,38 +367,58 @@ class DisableQuicSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isManaged = ref.watch(
-      currentProfileProvider.select((profile) => profile?.isManaged ?? false),
-    );
-    final disableQuic = ref.watch(
-      vpnSettingProvider.select((state) => state.disableQuic),
-    );
-    final managedOptions = ref.watch(
-      managedSettingProvider.select((state) => state.options),
-    );
-    final managedQuic =
-        managedOptions['禁用内核QUIC流量'] ?? managedOptions['屏蔽内核QUIC流量'] ?? true;
-    final enabled = isManaged ? managedQuic : disableQuic;
-
-    return ListItem.switchItem(
-      title: Text(appLocalizations.disableQuic),
-      subtitle: Text(appLocalizations.disableQuicDesc),
-      delegate: SwitchDelegate(
-        value: enabled,
-        onChanged: (bool value) async {
-          ref
-              .read(vpnSettingProvider.notifier)
-              .updateState((state) => state.copyWith(disableQuic: value));
-          if (isManaged) {
-            globalState.appController.updateManagedSetting(
-              (state) => state.copyWith(
-                options: {...state.options, '禁用内核QUIC流量': value}..remove('屏蔽内核QUIC流量'),
-              ),
-            );
-          }
-          globalState.appController.setupClashConfigDebounce();
-        },
+    final (:disableQuic, :disableQuicBypassDirect) = ref.watch(
+      vpnSettingProvider.select(
+        (state) => (
+          disableQuic: state.disableQuic,
+          disableQuicBypassDirect: state.disableQuicBypassDirect,
+        ),
       ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListItem.switchItem(
+          title: Text(appLocalizations.disableQuic),
+          subtitle: Text(appLocalizations.disableQuicDesc),
+          delegate: SwitchDelegate(
+            value: disableQuic,
+            onChanged: (bool value) {
+              ref
+                  .read(vpnSettingProvider.notifier)
+                  .updateState((state) => state.copyWith(disableQuic: value));
+            },
+          ),
+        ),
+        if (disableQuic) ...[
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: context.colorScheme.outlineVariant.withValues(
+              alpha: context.colorScheme.brightness == Brightness.light
+                  ? 0.6
+                  : 0.45,
+            ),
+            indent: 16,
+            endIndent: 16,
+          ),
+          ListItem.switchItem(
+            title: Text(appLocalizations.disableQuicBypassDirect),
+            subtitle: Text(appLocalizations.disableQuicBypassDirectDesc),
+            delegate: SwitchDelegate(
+              value: disableQuicBypassDirect,
+              onChanged: (bool value) {
+                ref
+                    .read(vpnSettingProvider.notifier)
+                    .updateState(
+                      (state) => state.copyWith(disableQuicBypassDirect: value),
+                    );
+              },
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

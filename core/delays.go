@@ -39,10 +39,12 @@ var (
 	pushForeground  = true
 	forcedDelayPush = 0
 
-	groupNowsLock     sync.Mutex
-	lastGroupNows     map[string]string
-	groupsChangedSent bool
-	groupRecheckTimer *time.Timer
+	groupNowsLock        sync.Mutex
+	lastGroupNows        map[string]string
+	groupsChangedSent    bool
+	groupsChangedPending bool
+	groupsChangeSeq      uint64
+	groupRecheckTimer    *time.Timer
 
 	delayBatchLock sync.Mutex
 	delayBatches   = map[*delayBatch]struct{}{}
@@ -181,14 +183,99 @@ func handleSetForeground(value bool) {
 	delayPushLock.Unlock()
 	if value {
 		flushDelays()
+		flushPendingGroupsChanged()
+	}
+}
+
+func isGroupPushEnabled() bool {
+	delayPushLock.Lock()
+	enabled := delayPushEnabledLocked()
+	delayPushLock.Unlock()
+	return enabled
+}
+
+func isGroupNotificationPushEnabled() bool {
+	return isGroupPushEnabled() || patchForAndroid
+}
+
+func currentGroupsChangeSeq() uint64 {
+	groupNowsLock.Lock()
+	seq := groupsChangeSeq
+	groupNowsLock.Unlock()
+	return seq
+}
+
+func notifyGroupsChanged() {
+	enabled := isGroupNotificationPushEnabled()
+	groupNowsLock.Lock()
+	groupsChangeSeq++
+	if lastGroupNows == nil {
+		groupsChangedSent = true
+		groupNowsLock.Unlock()
+		return
+	}
+	shouldSend := false
+	markedPending := false
+	if enabled {
+		if !groupsChangedSent {
+			groupsChangedSent = true
+			groupsChangedPending = false
+			shouldSend = true
+		}
+	} else if !groupsChangedSent {
+		groupsChangedPending = true
+		markedPending = true
+	}
+	groupNowsLock.Unlock()
+	if shouldSend {
+		sendMessage(Message{Type: GroupsChangedMessage})
+	} else if markedPending && isGroupNotificationPushEnabled() {
+		flushPendingGroupsChanged()
+	}
+}
+
+func flushPendingGroupsChanged() {
+	if !isGroupPushEnabled() {
+		return
+	}
+	groupNowsLock.Lock()
+	shouldSend := groupsChangedPending && !groupsChangedSent && lastGroupNows != nil
+	if shouldSend {
+		groupsChangedSent = true
+		groupsChangedPending = false
+	}
+	groupNowsLock.Unlock()
+	if shouldSend {
+		sendMessage(Message{Type: GroupsChangedMessage})
 	}
 }
 
 func rememberGroupNows(nows map[string]string) {
+	rememberGroupNowsAt(nows, 0, false)
+}
+
+func rememberGroupNowsAt(nows map[string]string, seq uint64, checkSeq bool) {
+	enabled := isGroupNotificationPushEnabled()
 	groupNowsLock.Lock()
 	lastGroupNows = nows
 	groupsChangedSent = false
+	groupsChangedPending = false
+	stale := checkSeq && nows != nil && groupsChangeSeq != seq
+	shouldSend := false
+	if stale {
+		if enabled {
+			groupsChangedSent = true
+			shouldSend = true
+		} else {
+			groupsChangedPending = true
+		}
+	}
 	groupNowsLock.Unlock()
+	if shouldSend {
+		sendMessage(Message{Type: GroupsChangedMessage})
+	} else if stale && isGroupPushEnabled() {
+		flushPendingGroupsChanged()
+	}
 }
 
 func resetDelayState() {
@@ -214,6 +301,7 @@ func checkGroupsChanged() bool {
 	changed := !groupsChangedSent && lastGroupNows != nil && groupNowsChanged(lastGroupNows)
 	if changed {
 		groupsChangedSent = true
+		groupsChangedPending = false
 	}
 	groupNowsLock.Unlock()
 	if changed {
@@ -222,12 +310,6 @@ func checkGroupsChanged() bool {
 	return changed
 }
 
-func notifyGroupsChanged() {
-	groupNowsLock.Lock()
-	groupsChangedSent = true
-	groupNowsLock.Unlock()
-	sendMessage(Message{Type: GroupsChangedMessage})
-}
 func testDelays(ctx context.Context, params testDelaysParams) []Delay {
 	concurrency := params.Concurrency
 	if concurrency < 1 {

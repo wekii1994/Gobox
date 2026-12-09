@@ -463,14 +463,6 @@ class Build {
       url: 'https://github.com/appshubcc/bett-rules/releases/download/latest/BundleMRS.7z',
       fileName: 'BundleMRS.7z',
     ),
-    AssetDownloadItem(
-      url: 'https://github.com/Zephyruso/zashboard/releases/download/v3.29.1/dist-no-fonts.zip',
-      fileName: 'zash.zip',
-      fallbackUrls: [
-        'https://api.github.com/repos/Zephyruso/zashboard/releases/assets/583318487',
-        'https://github.com/Zephyruso/zashboard/releases/download/v3.30.0/dist-no-fonts.zip',
-      ],
-    ),
   ];
 
   static Future<void> ensureAssets({bool force = false}) async {

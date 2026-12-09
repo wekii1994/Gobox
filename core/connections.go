@@ -95,7 +95,7 @@ func collectConnections(now time.Time) []connectionItem {
 func handleGetConnections() string {
 	data, err := json.Marshal(collectConnections(time.Now()))
 	if err != nil {
-		return "[]"
+		return ""
 	}
 	return string(data)
 }

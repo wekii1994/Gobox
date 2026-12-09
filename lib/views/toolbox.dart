@@ -1,7 +1,7 @@
 import 'package:gobox/common/common.dart';
+import 'package:gobox/enum/enum.dart';
 import 'package:gobox/pages/pages.dart';
 import 'package:gobox/providers/providers.dart';
-import 'package:gobox/state.dart';
 import 'package:gobox/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -204,8 +204,11 @@ List<_ToolItem> _buildTools() {
   ];
 }
 
-class ToolboxView extends ConsumerStatefulWidget {
+class ToolboxView extends ConsumerStatefulWidget implements WallpaperTarget {
   const ToolboxView({super.key});
+
+  @override
+  WallpaperPage get wallpaperPage => WallpaperPage.toolbox;
 
   @override
   ConsumerState<ToolboxView> createState() => _ToolboxViewState();
@@ -283,14 +286,7 @@ class _ToolboxViewState extends ConsumerState<ToolboxView> {
             child: _editing
                 ? Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: ToolNote(
-                      icon: Icons.touch_app_outlined,
-                      text: globalState.isAndroidTV
-                          ? appLocalizations.toolboxEditTipTv
-                          : system.isDesktop
-                          ? appLocalizations.toolboxEditTipDesktop
-                          : appLocalizations.toolboxEditTip,
-                    ),
+                    child: const EditableGridTip(),
                   )
                 : const SizedBox(width: double.infinity),
           ),

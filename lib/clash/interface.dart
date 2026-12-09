@@ -38,6 +38,7 @@ mixin ClashInterface {
     String? ageSecretKey,
     String? providersPath,
     bool refresh,
+    bool nodeDns,
   });
 
   Future<Result<dynamic>> mergeProfiles(String params);
@@ -151,8 +152,6 @@ mixin ClashInterface {
   FutureOr<bool> closeConnections();
 
   FutureOr<bool> closeGroupConnections(String groupName);
-
-  FutureOr<List<String>> getDialerDependents(String groupName);
 
   FutureOr<bool> checkDialerUdp(String name);
   FutureOr<bool> resetConnections();
@@ -454,6 +453,7 @@ abstract class ClashHandlerInterface with ClashInterface {
     String? ageSecretKey,
     String? providersPath,
     bool refresh = false,
+    bool nodeDns = false,
   }) {
     return invoke<Result<dynamic>>(
       method: ActionMethod.exportConfig,
@@ -464,6 +464,7 @@ abstract class ClashHandlerInterface with ClashInterface {
         'expand-providers': providersPath != null,
         'providers-path': providersPath ?? '',
         'refresh': refresh,
+        'node-dns': nodeDns,
       }),
       timeout: const Duration(seconds: 60),
       defaultValue: Result.error('exportConfig timeout'),
@@ -629,15 +630,6 @@ abstract class ClashHandlerInterface with ClashInterface {
   @override
   Future<bool> checkDialerUdp(String name) {
     return invoke<bool>(method: ActionMethod.checkDialerUdp, data: name);
-  }
-
-  @override
-  Future<List<String>> getDialerDependents(String groupName) async {
-    final res = await invoke<List<dynamic>>(
-      method: ActionMethod.getDialerDependents,
-      data: groupName,
-    );
-    return [for (final item in res) item.toString()];
   }
 
   @override
