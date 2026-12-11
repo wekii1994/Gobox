@@ -1,19 +1,22 @@
-## 🚀 Gobox v1.20.4-1 更新说明
+## 🚀 Gobox v1.20.4-2 更新说明
 
-本版本已完整同步并适配上游 Bettbox 官方正式版 `v1.20.4`，全面解决合并冲突与边界问题，同时结合上游更优方案完成架构融合与 Gobox 专属功能保留：
+本版本在 `v1.20.4-1` 同步上游 Bettbox 官方正式版 `v1.20.4` 的基础上，完成与上游新机制重合逻辑的清理与边界收敛优化：
 
-### 🛠️ 同步适配与边界优化
-1. **策略组变更免轮询与后台通知栏同步融合**
-   - 同步上游 Go 核心事件驱动推送架构（`SwitchProxiesCallback`、`StateChangedCallback`、`OnProxiesUpdated` 及 `groupsChangeSeq` 防竞态序列号），移除 60 秒策略组轮询定时器。
-   - 协调 `core/delays.go` 中 Gobox 被动故障转移 / 网络并发探测触发的 `notifyGroupsChanged()` 与上游实现，消除函数重定义冲突；确保 Android 端即便在后台运行且已有基线快照时也能实时同步通知栏物理出口节点，桌面端遵循上游前台刷新与退避节流机制。
-2. **健康检查「测试间隔」与「容差」优先级协调**
-   - 同步上游在「高级设置」中新增的可配置测试间隔（默认 / 3 / 5 / 10 分钟 / 自定义）与测试容差（默认 / 30 / 50 / 100ms / 自定义）。
-   - 在 `core/patch.go` 遵循「用户显式设置优先、订阅默认走 Gobox 优化钳制」原则：当用户选择「默认」时保留 Gobox 50ms 容差与 <=300s 间隔优化兜底及 `expected-status` / `max-failed-times` 补全；当用户主动配置参数时直接尊重用户选择。
-3. **主题壁纸、按钮样式与页面缩放共存适配**
-   - 完整保留 `ThemeProps` 中 `pageScale` 与 `useDarkIcon` 字段序列化及全局缩放（60%–120%），同步合入上游壁纸背景（历史记录、页面作用域、透明度调节）与操作栏按钮样式（`ActionStyle`）。
-   - 采用上游 `DisableQuicSection`（Go 内核原生拦截 + 绕过直连开关）与启动免责声明前移生命周期管理（保留 Gobox 默认静默跳过体验与手动入口）。
-4. **包名与原生能力对齐**
-   - 对齐 `AppPlugin.kt`（新增 `FileProvider` 系统默认安装包拉起与 `exitApp`）和 `MainActivity.kt` 至 `com.wekii.gobox`；更新内核/客户端默认 User-Agent 为 `ClashMetaForAndroid/2.12.33 Gobox`。
+### 🛠️ 架构清理与适配收敛
+1. **消除 Android 通知栏网速与物理节点同步双定时器冲突**
+   - 在 `Service.needsNotificationTitleSync` 与 `AppController` 中补充 `speedEnabled` 模式追踪，开启实时网速时仅在节点名或开关模式变动时同步一次，每秒网速刷新交由原生 `ensureSpeedTicker()` 接管，避免 Dart/Kotlin 双端互相覆盖通知文本。
+   - 在 `updateGroups()` 与 `syncNotificationTitleNow()` 中增加 `globalState.isScreenOn` 护栏，减少息屏状态下无效的后台跨通道通知调用。
+2. **收敛订阅健康检查参数改写，尊重订阅显式配置**
+   - 结合上游「高级设置」新增的自定义测速间隔与延迟容差，`core/patch.go` 改为仅在字段缺失或非法时兜底默认值（`tolerance: 50`、`interval: 300`、`max-failed-times: 3`、`expected-status: 200-204`）并保留标量类型解析，不再强行钳制订阅自身配置的大容差与长间隔。
+3. **清理历史冗余代码与冷启动阻塞**
+   - 移除 `lib/main.dart` 中重复的阻塞式 `await uiManager.initializeUI()`，沿用上游首帧异步加载与按需等待路径。
+   - 清理废弃的 `ThemeProps.useDarkIcon` 字段及 `darkIcon` / `highRefreshRate` 多语言遗留键；收敛更新器校验逻辑为统一请求 `sha256sums.txt`（保留 `./` 前缀兼容解析）。
+
+---
+
+### 📋 v1.20.4-1 基础同步要点
+1. **策略组变更免轮询与后台通知栏同步融合**：同步上游 Go 核心事件驱动推送架构，保留 Android 后台物理出口节点实时通知能力。
+2. **主题壁纸、按钮样式与页面缩放共存适配**：完整保留 `ThemeProps.pageScale` 全局缩放（60%–120%）与弹窗坐标修正，同步合入上游壁纸背景、操作栏样式、`DisableQuicSection` 与包名对齐（`com.wekii.gobox`）。
 
 ---
 
@@ -32,4 +35,4 @@
 3. **网络重置全并发节点健康嗅探**：网络切换时全并发覆盖所有策略组，毫秒级定位可用节点。
 4. **Android 通知栏出口物理节点实时同步与亮屏刷新**：前后台与亮屏节点变化毫秒级同步。
 5. **全局页面缩放（Page Scaling）**：60%–120% 自由缩放与弹窗坐标系对齐。
-6. **应用内安全更新器**：支持修订/预发布版本解析与 `sha256sums.txt` / `sha256sum.txt` 双重回退校验。
+6. **应用内安全更新器**：支持修订/预发布版本解析与 `sha256sums.txt`（含 `./` 路径前缀兼容）校验。
