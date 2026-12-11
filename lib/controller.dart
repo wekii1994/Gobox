@@ -543,6 +543,7 @@ class AppController {
 
   Future<void> syncNotificationTitleNow({bool force = false}) async {
     if (!system.isAndroid || globalState.startTime == null) return;
+    if (!force && !globalState.isScreenOn) return;
     final service = vpn_service.service;
     if (service == null) return;
     final title = getPhysicalOutboundTitle();
@@ -1716,7 +1717,7 @@ class AppController {
 
       if (!listEquals(currentGroups, newGroups)) {
         _ref.read(groupsProvider.notifier).value = newGroups;
-        if (system.isAndroid) {
+        if (system.isAndroid && globalState.isScreenOn) {
           unawaited(syncNotificationTitleNow());
         }
       }

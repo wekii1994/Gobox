@@ -496,13 +496,14 @@ func parsePositiveInt(v any) (int, bool) {
 	}
 }
 
-// normalizeHealthCheckInterval clamps or defaults a map's interval field to fallbackInterval.
-func normalizeHealthCheckInterval(target map[string]any, fallbackInterval int) {
-	intervalVal, ok := parsePositiveInt(target["interval"])
-	if !ok || intervalVal > fallbackInterval {
-		intervalVal = fallbackInterval
+// defaultPositiveInt parses target[key] from common decoded YAML scalar types
+// and falls back when the field is absent or not a strictly positive integer.
+func defaultPositiveInt(target map[string]any, key string, fallback int) {
+	if val, ok := parsePositiveInt(target[key]); ok {
+		target[key] = val
+		return
 	}
-	target["interval"] = intervalVal
+	target[key] = fallback
 }
 
 // Only supply a default when the policy is absent or blank. The downstream
@@ -601,12 +602,10 @@ func patchProxyGroups(raw *config.RawConfig, params *PatchParams) bool {
 	}
 
 	const (
-		optimalTolerance           = 50
-		maxAllowedTolerance        = 80
-		optimalHealthCheckInterval = 300
+		defaultTolerance           = 50
+		defaultHealthCheckInterval = 300
 		defaultExpectedStatus      = "200-204"
 		defaultMaxFailedTimes      = 3
-		maxAllowedMaxFailedTimes   = 5
 	)
 
 	for _, group := range raw.ProxyGroup {
@@ -620,31 +619,21 @@ func patchProxyGroups(raw *config.RawConfig, params *PatchParams) bool {
 
 		if groupType == "url-test" && params.TestTolerance != nil {
 			group["tolerance"] = *params.TestTolerance
-		} else {
-			tolVal, tolOK := parsePositiveInt(group["tolerance"])
-			if groupType == "url-test" && (!tolOK || tolVal > maxAllowedTolerance) {
-				tolVal = optimalTolerance
-			}
-			if tolVal > 0 {
-				group["tolerance"] = tolVal
-			}
+		} else if tolVal, ok := parsePositiveInt(group["tolerance"]); ok {
+			group["tolerance"] = tolVal
+		} else if groupType == "url-test" {
+			group["tolerance"] = defaultTolerance
 		}
 
 		if groupType == "url-test" || groupType == "fallback" || groupType == "load-balance" {
 			if params.TestInterval != nil {
 				group["interval"] = *params.TestInterval
 			} else {
-				normalizeHealthCheckInterval(group, optimalHealthCheckInterval)
+				defaultPositiveInt(group, "interval", defaultHealthCheckInterval)
 			}
 
 			defaultHealthCheckExpectedStatus(group, defaultExpectedStatus)
-
-			maxFailedVal, ok := parsePositiveInt(group["max-failed-times"])
-			if !ok || maxFailedVal > maxAllowedMaxFailedTimes {
-				group["max-failed-times"] = defaultMaxFailedTimes
-			} else {
-				group["max-failed-times"] = maxFailedVal
-			}
+			defaultPositiveInt(group, "max-failed-times", defaultMaxFailedTimes)
 		}
 	}
 
@@ -654,7 +643,7 @@ func patchProxyGroups(raw *config.RawConfig, params *PatchParams) bool {
 		}
 		if hc, ok := provider["health-check"].(map[string]any); ok && hc != nil {
 			defaultHealthCheckExpectedStatus(hc, defaultExpectedStatus)
-			normalizeHealthCheckInterval(hc, optimalHealthCheckInterval)
+			defaultPositiveInt(hc, "interval", defaultHealthCheckInterval)
 			if params.HealthCheckTimeout != defaultHealthCheckTimeout {
 				if timeout, exist := hc["timeout"]; !exist || timeout == nil {
 					hc["timeout"] = params.HealthCheckTimeout
