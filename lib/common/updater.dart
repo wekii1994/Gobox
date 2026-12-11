@@ -157,18 +157,10 @@ open "\$3"
   }
 
   Future<String> _fetchChecksum(String tagName, String name) async {
-    Response<String> response;
-    try {
-      response = await _dio.get<String>(
-        _url(tagName, _checksumsName),
-        options: Options(responseType: ResponseType.plain),
-      );
-    } catch (_) {
-      response = await _dio.get<String>(
-        _url(tagName, 'sha256sum.txt'),
-        options: Options(responseType: ResponseType.plain),
-      );
-    }
+    final response = await _dio.get<String>(
+      _url(tagName, _checksumsName),
+      options: Options(responseType: ResponseType.plain),
+    );
     final checksum = parseChecksum(response.data ?? '', name);
     if (checksum == null) throw 'Update checksum not found: $name';
     return checksum;

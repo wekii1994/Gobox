@@ -244,14 +244,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
       "تغییر مقیاس کلی عناصر رابط کاربری (60% - 120%)",
     ),
-    "darkIcon": MessageLookupByLibrary.simpleMessage("آیکون تاریک"),
-    "darkIconDesc": MessageLookupByLibrary.simpleMessage(
-      "تغییر آیکون برنامه به تم تاریک",
-    ),
-    "highRefreshRate": MessageLookupByLibrary.simpleMessage("نرخ نوسازی بالا"),
-    "highRefreshRateDesc": MessageLookupByLibrary.simpleMessage(
-      "فعالسازی حداکثر نرخ نوسازی",
-    ),
     "failoverStats": MessageLookupByLibrary.simpleMessage("آمار تغییر مسیر"),
     "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
       "پیگیری تغییر مسیر خودکار سرورها",

@@ -46,12 +46,6 @@ Future<void> main(List<String> args) async {
     loadBundledRouteIcons(),
   ]);
 
-  try {
-    await uiManager.initializeUI();
-  } catch (e) {
-    commonPrint.error('Failed to initialize UI: $e');
-  }
-
   await _runApp();
 }
 

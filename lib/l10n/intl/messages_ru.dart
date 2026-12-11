@@ -250,16 +250,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
       "Масштабирование всех элементов интерфейса (60% - 120%)",
     ),
-    "darkIcon": MessageLookupByLibrary.simpleMessage("Тёмная иконка"),
-    "darkIconDesc": MessageLookupByLibrary.simpleMessage(
-      "Вручную переключить на тёмную иконку приложения",
-    ),
-    "highRefreshRate": MessageLookupByLibrary.simpleMessage(
-      "Высокая частота обновления",
-    ),
-    "highRefreshRateDesc": MessageLookupByLibrary.simpleMessage(
-      "Максимальная частота обновления экрана",
-    ),
     "failoverStats": MessageLookupByLibrary.simpleMessage(
       "Статистика переключений",
     ),

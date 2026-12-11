@@ -235,12 +235,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
       "インターフェース全体の表示倍率を調整（60% - 120%）",
     ),
-    "darkIcon": MessageLookupByLibrary.simpleMessage("ダークアイコン"),
-    "darkIconDesc": MessageLookupByLibrary.simpleMessage("アプリアイコンをダーク系に切り替え"),
-    "highRefreshRate": MessageLookupByLibrary.simpleMessage("高リフレッシュレート"),
-    "highRefreshRateDesc": MessageLookupByLibrary.simpleMessage(
-      "最高リフレッシュレートを有効化",
-    ),
     "failoverStats": MessageLookupByLibrary.simpleMessage("フェイルオーバー統計"),
     "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
       "パッシブ障害検知とフェイルオーバーの統計",

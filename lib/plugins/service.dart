@@ -58,6 +58,7 @@ class Service {
 
   Future<bool?> startVpn() async {
     _notificationTitle = null;
+    _notificationSpeedEnabled = null;
     final options = await clashLib?.getAndroidVpnOptions();
     return await methodChannel.invokeMethod<bool>('startVpn', {
       'data': json.encode(options),
@@ -66,6 +67,7 @@ class Service {
 
   Future<bool?> stopVpn() async {
     _notificationTitle = null;
+    _notificationSpeedEnabled = null;
     return await methodChannel.invokeMethod<bool>('stopVpn');
   }
 
@@ -85,21 +87,29 @@ class Service {
   }
 
   String? _notificationTitle;
+  bool? _notificationSpeedEnabled;
 
-  bool needsNotificationTitleSync(String profileName) =>
-      _notificationTitle != profileName;
+  bool needsNotificationTitleSync(String profileName, {bool? speedEnabled}) =>
+      _notificationTitle != profileName ||
+      (speedEnabled != null && _notificationSpeedEnabled != speedEnabled);
 
   @visibleForTesting
   String? get notificationTitle => _notificationTitle;
 
   @visibleForTesting
-  set notificationTitle(String? value) => _notificationTitle = value;
+  set notificationTitle(String? value) {
+    _notificationTitle = value;
+    if (value == null) {
+      _notificationSpeedEnabled = null;
+    }
+  }
 
   Future<void> updateNotificationTitle(String profileName) async {
     await methodChannel.invokeMethod<void>('updateNotificationTitle', {
       'profileName': profileName,
     });
     _notificationTitle = profileName;
+    _notificationSpeedEnabled = false;
   }
 
   Future<void> updateNotificationNode(String nodeName) async {
@@ -118,10 +128,12 @@ class Service {
       'speedInfo': speedInfo,
     });
     _notificationTitle = profileName;
+    _notificationSpeedEnabled = true;
   }
 
   Future<void> restoreNotification() async {
     _notificationTitle = null;
+    _notificationSpeedEnabled = null;
     await methodChannel.invokeMethod<void>('restoreNotification');
   }
 

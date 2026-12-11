@@ -582,10 +582,10 @@ class AppController {
     if (service == null) return null;
     final title = getPhysicalOutboundTitle();
     final enableSpeed = _ref.read(vpnSettingProvider).networkSpeedNotification;
-    if (enableSpeed) {
-      return title;
-    }
-    final needsSync = service.needsNotificationTitleSync(title);
+    final needsSync = service.needsNotificationTitleSync(
+      title,
+      speedEnabled: enableSpeed,
+    );
     return needsSync ? title : null;
   }
 

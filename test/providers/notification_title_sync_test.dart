@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gobox/enum/enum.dart';
 import 'package:gobox/models/models.dart';
@@ -238,6 +239,60 @@ void main() {
       expect(s.notificationTitle, '🇸🇬 新加坡·移联02');
       expect(s.needsNotificationTitleSync('🇸🇬 新加坡·移联02'), isFalse);
       expect(s.needsNotificationTitleSync('🇯🇵 日本·移联03'), isTrue);
+    });
+
+    test('speedEnabled 模式切换后仅首次同步，后续由原生 ticker 接管并去重', () async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('service'), (call) async {
+            calls.add(call);
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(const MethodChannel('service'), null);
+      });
+
+      final s = Service();
+      await s.restoreNotification();
+      calls.clear();
+
+      // 首次开启网速模式：需要同步一次，触发原生 ticker
+      expect(
+        s.needsNotificationTitleSync('🇩🇪 德国·移联01', speedEnabled: true),
+        isTrue,
+      );
+      await s.updateNotificationSpeed('🇩🇪 德国·移联01', '↑1KB/s ↓2KB/s');
+      expect(calls.map((c) => c.method), ['updateNotificationSpeed']);
+
+      // 相同节点与网速开关下后续不再重复同步（交由 Kotlin ensureSpeedTicker 轮询）
+      expect(
+        s.needsNotificationTitleSync('🇩🇪 德国·移联01', speedEnabled: true),
+        isFalse,
+      );
+
+      // 节点发生变化（如先走 updateNotificationNode）：标题同步一次，网速模式保持开启
+      expect(
+        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: true),
+        isTrue,
+      );
+      await s.updateNotificationNode('🇸🇬 新加坡·移联02');
+      expect(
+        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: true),
+        isFalse,
+      );
+
+      // 关闭网速模式：restoreNotification 后需要补一次非网速标题同步
+      await s.restoreNotification();
+      expect(
+        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: false),
+        isTrue,
+      );
+      await s.updateNotificationTitle('🇸🇬 新加坡·移联02');
+      expect(
+        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: false),
+        isFalse,
+      );
     });
   });
 

@@ -235,12 +235,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
       "전체 인터페이스 요소 크기 조정 (60% - 120%)",
     ),
-    "darkIcon": MessageLookupByLibrary.simpleMessage("다크 아이콘"),
-    "darkIconDesc": MessageLookupByLibrary.simpleMessage("앱 아이콘을 어두운 색계열로 전환"),
-    "highRefreshRate": MessageLookupByLibrary.simpleMessage("고주사율"),
-    "highRefreshRateDesc": MessageLookupByLibrary.simpleMessage(
-      "최대 주사율 지원 활성화",
-    ),
     "failoverStats": MessageLookupByLibrary.simpleMessage("장애 조치 통계"),
     "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage("장애 감지 및 페일오버 기록"),
     "failoverStatsRefresh": MessageLookupByLibrary.simpleMessage("새로고침"),

@@ -248,16 +248,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
       "Scale overall interface elements (60% - 120%)",
     ),
-    "darkIcon": MessageLookupByLibrary.simpleMessage("Dark Icon"),
-    "darkIconDesc": MessageLookupByLibrary.simpleMessage(
-      "Manually switch dark app icon",
-    ),
-    "highRefreshRate": MessageLookupByLibrary.simpleMessage(
-      "High Refresh Rate",
-    ),
-    "highRefreshRateDesc": MessageLookupByLibrary.simpleMessage(
-      "Enable max refresh rate",
-    ),
     "failoverStats": MessageLookupByLibrary.simpleMessage("Failover Statistics"),
     "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
       "Tracks automatic failovers from passive failure detection",

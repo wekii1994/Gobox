@@ -489,7 +489,6 @@ abstract class ThemeProps with _$ThemeProps {
     @Default(DynamicSchemeVariant.content) DynamicSchemeVariant schemeVariant,
     @Default(TextScale()) TextScale textScale,
     @Default(defaultPageScale) double pageScale,
-    @Default(false) bool useDarkIcon,
     @Default(false) bool useHarmonyFont,
     @Default(true) bool usePhosphorIcons,
     @Default(false) bool invertTrayIcon,

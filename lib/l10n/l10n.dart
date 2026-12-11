@@ -6030,21 +6030,6 @@ class AppLocalizations {
     );
   }
 
-  /// `Dark Icon`
-  String get darkIcon {
-    return Intl.message('Dark Icon', name: 'darkIcon', desc: '', args: []);
-  }
-
-  /// `Manually switch dark app icon`
-  String get darkIconDesc {
-    return Intl.message(
-      'Manually switch dark app icon',
-      name: 'darkIconDesc',
-      desc: '',
-      args: [],
-    );
-  }
-
   /// `Font Fix`
   String get harmonyFont {
     return Intl.message('Font Fix', name: 'harmonyFont', desc: '', args: []);
@@ -6660,25 +6645,6 @@ class AppLocalizations {
     );
   }
 
-  /// `High Refresh Rate`
-  String get highRefreshRate {
-    return Intl.message(
-      'High Refresh Rate',
-      name: 'highRefreshRate',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Enable max refresh rate`
-  String get highRefreshRateDesc {
-    return Intl.message(
-      'Enable max refresh rate',
-      name: 'highRefreshRateDesc',
-      desc: '',
-      args: [],
-    );
-  }
   /// `Script per Profile`
   String get useGlobalScriptOverride {
     return Intl.message(

@@ -230,10 +230,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
       "整體介面元素縮放（60% - 120%）",
     ),
-    "darkIcon": MessageLookupByLibrary.simpleMessage("深色圖示"),
-    "darkIconDesc": MessageLookupByLibrary.simpleMessage("手動切換深色系桌面應用程式圖示"),
-    "highRefreshRate": MessageLookupByLibrary.simpleMessage("高重新整理率"),
-    "highRefreshRateDesc": MessageLookupByLibrary.simpleMessage("啟用裝置最高重新整理率支援"),
     "failoverStats": MessageLookupByLibrary.simpleMessage("故障轉移統計"),
     "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
       "記錄策略組被動故障感知與秒級無感故障轉移數據",
