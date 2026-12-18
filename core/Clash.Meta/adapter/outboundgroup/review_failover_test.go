@@ -183,3 +183,37 @@ func TestReviewLoadBalanceSyntheticFailurePreservesPassiveFailures(t *testing.T)
 		})
 	}
 }
+
+func TestHealthCheckContextRunsOnHealthCheckCompletedBeforeSwitch(t *testing.T) {
+	var order []string
+	oldSelection, oldComp := OnGroupSelectionChanged, OnHealthCheckCompleted
+	OnHealthCheckCompleted = func(groupName string) {
+		order = append(order, "completed:"+groupName)
+	}
+	OnGroupSelectionChanged = func(groupName, before, after string) {
+		order = append(order, "switched:"+groupName+":"+before+"->"+after)
+	}
+	t.Cleanup(func() {
+		OnGroupSelectionChanged, OnHealthCheckCompleted = oldSelection, oldComp
+	})
+
+	old := &reviewHealthProxy{urlTestMockProxy: urlTestMockProxy{name: "old"}, probeDelay: 200}
+	old.alive.Store(true)
+	old.lastDelay.Store(10)
+	next := &reviewHealthProxy{urlTestMockProxy: urlTestMockProxy{name: "next"}, probeDelay: 20}
+	next.alive.Store(true)
+	next.lastDelay.Store(100)
+
+	group, err := NewURLTest(
+		GroupCommonOption{Name: "smart-sync", URL: "http://example.test", TestTimeout: 300},
+		URLTestOption{},
+		namedProxy("DIRECT"),
+		[]P.ProxyProvider{&concurrencyMockProvider{proxies: []C.Proxy{old, next}}},
+	)
+	require.NoError(t, err)
+	require.Equal(t, "old", group.Now())
+
+	_, err = group.HealthCheckContext(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []string{"completed:smart-sync", "switched:smart-sync:old->next"}, order)
+}

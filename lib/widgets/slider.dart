@@ -11,6 +11,7 @@ class CommonSlider extends ConsumerStatefulWidget {
   final double max;
   final int? divisions;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChangeEnd;
   final ValueChanged<bool>? onActive;
 
   const CommonSlider({
@@ -20,6 +21,7 @@ class CommonSlider extends ConsumerStatefulWidget {
     this.min = 0,
     this.max = 1,
     this.divisions,
+    this.onChangeEnd,
     this.onActive,
   });
 
@@ -67,7 +69,10 @@ class _CommonSliderState extends ConsumerState<CommonSlider> {
           value: widget.value.clamp(widget.min, widget.max),
           onChanged: _handleChanged,
           onChangeStart: (_) => widget.onActive?.call(true),
-          onChangeEnd: (_) => widget.onActive?.call(false),
+          onChangeEnd: (value) {
+            widget.onChangeEnd?.call(value);
+            widget.onActive?.call(false);
+          },
         ),
       ),
     );

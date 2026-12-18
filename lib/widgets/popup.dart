@@ -154,10 +154,13 @@ Future<void> showContextMenu(
   final hasNavBox = navigatorBox is RenderBox && navigatorBox.hasSize;
   final Rect rect;
   if (anchor != null) {
-    final topLeft = hasNavBox
-        ? navigatorBox.globalToLocal(anchor.topLeft)
-        : anchor.topLeft;
-    rect = topLeft & anchor.size;
+    if (hasNavBox) {
+      final topLeft = navigatorBox.globalToLocal(anchor.topLeft);
+      final bottomRight = navigatorBox.globalToLocal(anchor.bottomRight);
+      rect = Rect.fromPoints(topLeft, bottomRight);
+    } else {
+      rect = anchor;
+    }
   } else {
     final globalPos = position ?? Offset.zero;
     final localPos = hasNavBox
@@ -255,7 +258,9 @@ class _CascadeMenuState extends State<_CascadeMenu> {
   Rect? _settledRect(Rect? rect) {
     final box = _menuKey.currentContext?.findRenderObject();
     if (rect == null || box is! RenderBox || !box.hasSize) return rect;
-    return box.globalToLocal(rect.topLeft) + _placement.offset & rect.size;
+    final topLeft = box.globalToLocal(rect.topLeft) + _placement.offset;
+    final bottomRight = box.globalToLocal(rect.bottomRight) + _placement.offset;
+    return Rect.fromPoints(topLeft, bottomRight);
   }
 
   void _handleSubmenu(PopupMenuItemData? item, Rect? anchor) {
@@ -769,7 +774,10 @@ class CommonPopupMenu extends StatelessWidget {
         Rect? rectOf() {
           final box = itemContext.findRenderObject();
           if (box is! RenderBox || !box.hasSize) return null;
-          return box.localToGlobal(Offset.zero) & box.size;
+          return Rect.fromPoints(
+            box.localToGlobal(Offset.zero),
+            box.localToGlobal(box.size.bottomRight(Offset.zero)),
+          );
         }
 
         return InkWell(

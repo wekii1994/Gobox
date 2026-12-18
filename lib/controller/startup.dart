@@ -168,8 +168,12 @@ extension AppControllerStartup on AppController {
           final state = arguments as String?;
           if (state == 'STOP' && globalState.isStart) {
             await updateStatus(false);
-          } else if (state == 'START' && !globalState.isStart) {
-            await globalState.syncVpnState();
+          } else if (state == 'START') {
+            if (!globalState.isStart) {
+              await globalState.syncVpnState();
+            } else {
+              unawaited(syncNotificationTitleNow(force: true));
+            }
           }
         } else if (method == 'screenStateChanged') {
           await globalState.handleScreenStateChanged(

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/constant"
@@ -194,8 +195,21 @@ func isGroupPushEnabled() bool {
 	return enabled
 }
 
+var androidScreenOn atomic.Bool
+
+func init() {
+	androidScreenOn.Store(true)
+}
+
+func handleSetScreenState(on bool) {
+	androidScreenOn.Store(on)
+	if on {
+		flushPendingGroupsChanged()
+	}
+}
+
 func isGroupNotificationPushEnabled() bool {
-	return isGroupPushEnabled() || patchForAndroid
+	return isGroupPushEnabled() || (patchForAndroid && androidScreenOn.Load())
 }
 
 func currentGroupsChangeSeq() uint64 {
@@ -235,7 +249,7 @@ func notifyGroupsChanged() {
 }
 
 func flushPendingGroupsChanged() {
-	if !isGroupPushEnabled() {
+	if !isGroupNotificationPushEnabled() {
 		return
 	}
 	groupNowsLock.Lock()
@@ -273,7 +287,7 @@ func rememberGroupNowsAt(nows map[string]string, seq uint64, checkSeq bool) {
 	groupNowsLock.Unlock()
 	if shouldSend {
 		sendMessage(Message{Type: GroupsChangedMessage})
-	} else if stale && isGroupPushEnabled() {
+	} else if stale && isGroupNotificationPushEnabled() {
 		flushPendingGroupsChanged()
 	}
 }

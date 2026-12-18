@@ -128,4 +128,45 @@ void main() {
       expect(menuRect.top, closeTo(tapScreenPos.dy, 15));
     },
   );
+
+  testWidgets(
+    'showContextMenu converts anchor position and size under non-1.0 pageScale',
+    (tester) async {
+      const scale = 0.5;
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const anchorScreenRect = Rect.fromLTWH(200, 120, 100, 40);
+      await tester.pumpWidget(
+        _scaledHost(
+          scale: scale,
+          child: Builder(
+            builder: (context) => Center(
+              child: GestureDetector(
+                onTap: () => showContextMenu(
+                  context,
+                  anchor: anchorScreenRect,
+                  items: [
+                    PopupMenuItemData(label: 'anchor-action', onPressed: () {}),
+                  ],
+                ),
+                child: const Text('anchor-trigger'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('anchor-trigger'));
+      await tester.pumpAndSettle();
+
+      final menuRect = tester.getRect(find.byType(CommonPopupMenu));
+      expect(menuRect.left, closeTo(anchorScreenRect.left, 1.0));
+      expect(menuRect.top, closeTo(anchorScreenRect.bottom + 6 * scale, 1.0));
+    },
+  );
 }

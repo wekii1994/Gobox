@@ -89,6 +89,8 @@ class Service {
   String? _notificationTitle;
   bool? _notificationSpeedEnabled;
 
+  bool? get notificationSpeedEnabled => _notificationSpeedEnabled;
+
   bool needsNotificationTitleSync(String profileName, {bool? speedEnabled}) =>
       _notificationTitle != profileName ||
       (speedEnabled != null && _notificationSpeedEnabled != speedEnabled);

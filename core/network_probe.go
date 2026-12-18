@@ -32,7 +32,12 @@ var (
 	resetNetworkActive    bool
 	resetNetworkSuspended bool
 	networkProbeRound     atomic.Uint64
+	networkProbeInFlight  atomic.Int32
 )
+
+func isNetworkProbeInFlight() bool {
+	return networkProbeInFlight.Load() > 0
+}
 
 // runBoundedProbes owns both the semaphore token and WaitGroup registration.
 // A canceled submission never creates a goroutine without a token.
@@ -364,7 +369,7 @@ func snapshotGroupSelections(groups []*adapter.Proxy) map[string]string {
 	return res
 }
 
-func probeProvidersFallback(ctx context.Context, providerMap map[string]P.ProxyProvider) {
+func probeProvidersFallback(ctx context.Context, providerMap map[string]P.ProxyProvider) bool {
 	type providerProbeItem struct {
 		proxy          constant.Proxy
 		url            string
@@ -414,7 +419,7 @@ func probeProvidersFallback(ctx context.Context, providerMap map[string]P.ProxyP
 		}
 	}
 
-	_ = runBoundedProbes(ctx, len(items), primaryProbeConcurrency, func(probeCtx context.Context, idx int) bool {
+	return runBoundedProbes(ctx, len(items), primaryProbeConcurrency, func(probeCtx context.Context, idx int) bool {
 		if probeCtx.Err() != nil {
 			return false
 		}
@@ -440,8 +445,10 @@ func handleResetNetwork() {
 
 	probeRound := networkProbeRound.Add(1)
 	resetCtx := outboundgroup.WithProbeRound(ctx, probeRound)
+	networkProbeInFlight.Add(1)
 
 	go func(resetCtx context.Context) {
+		defer networkProbeInFlight.Add(-1)
 		defer cancel()
 		defer outboundgroup.CleanupProbeRound(probeRound)
 
@@ -459,10 +466,17 @@ func handleResetNetwork() {
 				retryRound := networkProbeRound.Add(1)
 				retryCtx := outboundgroup.WithProbeRound(resetCtx, retryRound)
 				defer outboundgroup.CleanupProbeRound(retryRound)
-				_ = probeGroupsConcurrently(retryCtx, primaryGroups)
+				ok = probeGroupsConcurrently(retryCtx, primaryGroups)
 			}
-		} else {
-			probeProvidersFallback(resetCtx, tunnel.Providers())
+			if resetCtx.Err() == nil {
+				if ok {
+					markSmartNetworkHandled()
+				} else if smartPickEnabled() {
+					scheduleSmartNetworkTest()
+				}
+			}
+		} else if probeProvidersFallback(resetCtx, tunnel.Providers()) && resetCtx.Err() == nil {
+			markSmartNetworkHandled()
 		}
 
 		if resetCtx.Err() != nil {

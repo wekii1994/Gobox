@@ -341,7 +341,9 @@ func getAndroidVpnOptions() *C.char {
 
 //export setScreenState
 func setScreenState(on C.int) {
-	toolbox.SetTrafficScreenOn(on != 0)
+	screenOn := on != 0
+	toolbox.SetTrafficScreenOn(screenOn)
+	handleSetScreenState(screenOn)
 }
 
 //export setState

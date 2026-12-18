@@ -213,47 +213,5 @@ func (f *Fallback) healthCheck() {
 
 // HealthCheckContext refreshes all candidates, including currently unselected ones.
 func (f *Fallback) HealthCheckContext(ctx context.Context) (map[string]uint16, error) {
-	if !f.probing.CompareAndSwap(false, true) {
-		return nil, ErrHealthCheckInFlight
-	}
-	defer f.probing.Store(false)
-
-	before := f.Now()
-	expected, err := utils.NewUnsignedRanges[uint16](f.expectedStatus)
-	if err != nil {
-		return nil, err
-	}
-	result, err := f.GroupBase.URLTest(ctx, f.testUrl, expected)
-
-	// If the entire probe task was actively canceled (e.g. route epoch changed or reset network),
-	// never apply stale switch results or update failure state.
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return result, ctx.Err()
-	}
-
-	// If parent deadline expired before all candidates finished:
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// If at least one candidate succeeded before deadline, we have verified alive proxy(ies).
-		if len(result) > 0 {
-			f.GroupBase.UpdateConsecutiveFailures(false)
-			after := f.Now()
-			f.notifyHealthCheckSelection(f, f.testUrl, before, after, result)
-		}
-		// In both partial success and zero success, the probe was truncated by parent deadline.
-		// Return result along with ctx.Err() (context.DeadlineExceeded) so callers can distinguish
-		// truncated/incomplete checks from complete ones while still accessing verified alive results.
-		return result, ctx.Err()
-	}
-
-	// Normal complete check (ctx.Err() == nil):
-	allFailed := (err != nil || len(result) == 0)
-	f.GroupBase.UpdateConsecutiveFailures(allFailed)
-
-	// If at least one candidate succeeded, evaluate valid switch
-	if len(result) > 0 {
-		after := f.Now()
-		f.notifyHealthCheckSelection(f, f.testUrl, before, after, result)
-	}
-
-	return result, err
+	return f.GroupBase.runHealthCheckContext(ctx, f, f, f.testUrl, f.expectedStatus, nil, false)
 }

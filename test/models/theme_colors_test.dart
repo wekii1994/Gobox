@@ -51,10 +51,11 @@ void main() {
     });
 
     test('ThemeProps 页面缩放 pageScale 序列化与恢复保留用户配置', () {
+      expect(minPageScale, 0.5);
       final restored = _restore(
-        const ThemeProps(pageScale: 0.85),
+        const ThemeProps(pageScale: 0.55),
       );
-      expect(restored.themeProps.pageScale, 0.85);
+      expect(restored.themeProps.pageScale, 0.55);
     });
   });
 }

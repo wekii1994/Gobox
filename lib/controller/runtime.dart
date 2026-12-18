@@ -41,28 +41,35 @@ extension AppControllerRuntime on AppController {
     );
   }
 
-  Future<void> _pushNotificationUpdate(String title, Traffic traffic) async {
-    final service = vpn_service.service;
-    if (service == null) return;
-    final enableSpeed = _ref.read(vpnSettingProvider).networkSpeedNotification;
-    if (enableSpeed) {
-      await service.updateNotificationSpeed(title, traffic.toString());
-    } else {
-      await service.updateNotificationTitle(title);
-    }
-  }
-
   Future<void> syncNotificationTitleNow({bool force = false}) async {
     if (!system.isAndroid || globalState.startTime == null) return;
     if (!force && !globalState.isScreenOn) return;
     final service = vpn_service.service;
     if (service == null) return;
     final title = getPhysicalOutboundTitle();
-    if (!force && !service.needsNotificationTitleSync(title)) {
+    final enableSpeed = _ref.read(vpnSettingProvider).networkSpeedNotification;
+    if (!force &&
+        !service.needsNotificationTitleSync(
+          title,
+          speedEnabled: enableSpeed,
+        )) {
       return;
     }
     try {
-      await service.updateNotificationNode(title);
+      if (service.notificationSpeedEnabled == null ||
+          service.notificationSpeedEnabled != enableSpeed) {
+        if (enableSpeed) {
+          final snapshot = await clashCore.getTrafficSnapshot();
+          await service.updateNotificationSpeed(
+            title,
+            snapshot.now.toString(),
+          );
+        } else {
+          await service.updateNotificationTitle(title);
+        }
+      } else {
+        await service.updateNotificationNode(title);
+      }
     } catch (e) {
       commonPrint.warn('Failed to sync notification title: $e');
     }
@@ -84,30 +91,12 @@ extension AppControllerRuntime on AppController {
     }
   }
 
-  String? _notificationTitleToSync() {
-    if (!system.isAndroid || !globalState.isScreenOn) {
-      return null;
-    }
-    final service = vpn_service.service;
-    if (service == null) return null;
-    final title = getPhysicalOutboundTitle();
-    final enableSpeed = _ref.read(vpnSettingProvider).networkSpeedNotification;
-    final needsSync = service.needsNotificationTitleSync(
-      title,
-      speedEnabled: enableSpeed,
-    );
-    return needsSync ? title : null;
-  }
-
   Future<void> updateTraffic() async {
     final shouldUpdateDashboard = await _shouldUpdateDashboardTick();
-    final notificationTitle = _notificationTitleToSync();
     final enableTraySpeed =
         system.isMacOS && _ref.read(vpnSettingProvider).enableTraySpeed;
 
-    if (!shouldUpdateDashboard &&
-        notificationTitle == null &&
-        !enableTraySpeed) {
+    if (!shouldUpdateDashboard && !enableTraySpeed) {
       return;
     }
 
@@ -122,10 +111,6 @@ extension AppControllerRuntime on AppController {
 
     if (enableTraySpeed) {
       await tray.updateSpeed(traffic);
-    }
-
-    if (notificationTitle != null) {
-      await _pushNotificationUpdate(notificationTitle, traffic);
     }
   }
 

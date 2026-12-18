@@ -263,6 +263,7 @@ void main() {
         isTrue,
       );
       await s.updateNotificationSpeed('🇩🇪 德国·移联01', '↑1KB/s ↓2KB/s');
+      expect(s.notificationSpeedEnabled, isTrue);
       expect(calls.map((c) => c.method), ['updateNotificationSpeed']);
 
       // 相同节点与网速开关下后续不再重复同步（交由 Kotlin ensureSpeedTicker 轮询）
@@ -277,6 +278,7 @@ void main() {
         isTrue,
       );
       await s.updateNotificationNode('🇸🇬 新加坡·移联02');
+      expect(s.notificationSpeedEnabled, isTrue);
       expect(
         s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: true),
         isFalse,
@@ -284,11 +286,13 @@ void main() {
 
       // 关闭网速模式：restoreNotification 后需要补一次非网速标题同步
       await s.restoreNotification();
+      expect(s.notificationSpeedEnabled, isNull);
       expect(
         s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: false),
         isTrue,
       );
       await s.updateNotificationTitle('🇸🇬 新加坡·移联02');
+      expect(s.notificationSpeedEnabled, isFalse);
       expect(
         s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: false),
         isFalse,

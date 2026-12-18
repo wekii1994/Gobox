@@ -1,12 +1,13 @@
 package main
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
-	cp "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/tunnel"
 )
 
@@ -39,9 +40,11 @@ func setNetworkKey(key string) {
 	if key != "" {
 		s.key = key
 	}
-	if changed {
+	if changed && !isCoreSuspended() {
 		s.changed.Store(time.Now().UnixNano())
 		scheduleSmartNetworkTestLocked()
+	} else if changed {
+		s.changed.Store(time.Now().UnixNano())
 	}
 	network := ""
 	if s.enabled {
@@ -52,9 +55,37 @@ func setNetworkKey(key string) {
 	if changed {
 		markDelayGrace()
 	}
-	if reload {
+	if reload && !isCoreSuspended() {
 		reloadSmartPick()
 	}
+}
+
+func stopSmartNetworkTimer() {
+	s := &smartNetwork
+	s.mu.Lock()
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.mu.Unlock()
+}
+
+func markSmartNetworkHandled() {
+	s := &smartNetwork
+	s.mu.Lock()
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.tested = time.Now()
+	s.mu.Unlock()
+}
+
+func scheduleSmartNetworkTest() {
+	s := &smartNetwork
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	scheduleSmartNetworkTestLocked()
 }
 
 func scheduleSmartNetworkTestLocked() {
@@ -80,6 +111,9 @@ func runSmartNetworkTest(timer *time.Timer) {
 	if !smartPickEnabled() || isCoreSuspended() || !isProxyRunning() {
 		return
 	}
+	if isNetworkProbeInFlight() {
+		return
+	}
 	s.mu.Lock()
 	s.tested = time.Now()
 	s.mu.Unlock()
@@ -93,36 +127,29 @@ func isProxyRunning() bool {
 }
 
 func isCoreSuspended() bool {
-	suspendModeLock.Lock()
-	defer suspendModeLock.Unlock()
-	return currentSuspendMode != 0
+	return coreSuspended.Load()
 }
 
-func testSmartGroups() {
-	providers := map[cp.ProxyProvider]struct{}{}
+func collectSmartURLTestGroups() []*adapter.Proxy {
+	var groups []*adapter.Proxy
 	for _, proxy := range tunnel.Proxies() {
-		_, group, ok := proxyGroupOf(proxy)
+		outbound, group, ok := proxyGroupOf(proxy)
 		if !ok {
 			continue
 		}
 		if _, ok := group.(*outboundgroup.URLTest); !ok {
 			continue
 		}
-		for _, provider := range group.Providers() {
-			providers[provider] = struct{}{}
-		}
+		groups = append(groups, outbound)
 	}
-	if len(providers) == 0 {
+	return groups
+}
+
+func testSmartGroups() {
+	groups := collectSmartURLTestGroups()
+	if len(groups) == 0 {
 		return
 	}
-	var wg sync.WaitGroup
-	for provider := range providers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			provider.HealthCheck()
-		}()
-	}
-	wg.Wait()
+	probeGroupsConcurrently(context.Background(), groups)
 	resetSmartPicks(nil)
 }

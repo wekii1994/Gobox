@@ -197,6 +197,13 @@ extension _ToolsSearchItems on _ToolViewState {
         onTap: (context, _) =>
             _pushPage(context, appLocalizations.theme, const ThemeView()),
       ),
+      _SearchItem(
+        title: appLocalizations.pageScale,
+        subtitle: appLocalizations.pageScaleDesc,
+        category: themeCategory,
+        onTap: (context, _) =>
+            _pushPage(context, appLocalizations.theme, const ThemeView()),
+      ),
     ]);
 
     items.addAll([

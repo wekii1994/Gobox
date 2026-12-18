@@ -1521,10 +1521,14 @@ func handleSetupConfig(bytes []byte) *SetupResult {
 var (
 	currentSuspendMode = 0
 	suspendModeLock    sync.Mutex
+	coreSuspended      atomic.Bool
 )
 
 func enterSuspend() {
+	coreSuspended.Store(true)
 	setNetworkProbeSuspended(true)
+	stopSmartPickTimer()
+	stopSmartNetworkTimer()
 	markDelayGrace()
 	go flushDelayStore(true)
 	tunnel.OnSuspend()
@@ -1545,7 +1549,10 @@ func enterSuspend() {
 }
 
 func enterDozeSuspend() {
+	coreSuspended.Store(true)
 	setNetworkProbeSuspended(true)
+	stopSmartPickTimer()
+	stopSmartNetworkTimer()
 	markDelayGrace()
 	go flushDelayStore(true)
 	pauseHealthChecks()
@@ -1582,8 +1589,10 @@ func handleSuspend(mode int) bool {
 		currentSuspendMode = 2
 
 	case 0:
+		coreSuspended.Store(false)
 		if currentSuspendMode == 0 {
 			setNetworkProbeSuspended(false)
+			scheduleSmartPickIfNeeded()
 			return true
 		}
 		log.Infoln("[APP] Resume from suspend")
@@ -1615,6 +1624,7 @@ func handleSuspend(mode int) bool {
 			resumeHealthChecks()
 		}
 		setNetworkProbeSuspended(false)
+		scheduleSmartPickIfNeeded()
 
 	default:
 		return false

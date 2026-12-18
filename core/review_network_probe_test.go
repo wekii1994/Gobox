@@ -13,6 +13,7 @@ import (
 	"github.com/metacubex/mihomo/common/utils"
 	"github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
+	"github.com/metacubex/mihomo/tunnel"
 )
 
 func TestReviewNetworkProbeWaitsForFreshRound(t *testing.T) {
@@ -88,5 +89,76 @@ func TestReviewNetworkProbeBusyIsNotSuccess(t *testing.T) {
 	}
 	if isNetworkProbing(group.Name()) {
 		t.Fatal("network probing marker leaked after cancellation")
+	}
+}
+
+func TestSmartNetworkProbeAndSuspendGuards(t *testing.T) {
+	t.Cleanup(func() {
+		tunnel.UpdateProxies(nil, nil)
+		coreSuspended.Store(false)
+		stopSmartPickTimer()
+		stopSmartNetworkTimer()
+		configureSmartPick(false)
+		smartNetwork.mu.Lock()
+		smartNetwork.enabled = false
+		smartNetwork.key = ""
+		smartNetwork.tested = time.Time{}
+		smartNetwork.mu.Unlock()
+	})
+
+	// 1. Suspending must suppress both smartPick and smartNetwork timers.
+	coreSuspended.Store(true)
+	configureSmartPick(true)
+	scheduleSmartPick()
+	smartState.mu.Lock()
+	hasSmartTimer := smartState.timer != nil
+	smartState.mu.Unlock()
+	if hasSmartTimer {
+		t.Fatal("scheduleSmartPick armed timer while core is suspended")
+	}
+
+	smartNetwork.mu.Lock()
+	smartNetwork.key = "wifi:home"
+	smartNetwork.mu.Unlock()
+	setNetworkKey("cell:46000")
+	smartNetwork.mu.Lock()
+	hasNetTimer := smartNetwork.timer != nil
+	smartNetwork.mu.Unlock()
+	if hasNetTimer {
+		t.Fatal("setNetworkKey armed network retest timer while core is suspended")
+	}
+
+	// 2. markSmartNetworkHandled cancels pending retest and updates last tested time.
+	coreSuspended.Store(false)
+	scheduleSmartNetworkTest()
+	markSmartNetworkHandled()
+	smartNetwork.mu.Lock()
+	hasNetTimer = smartNetwork.timer != nil
+	testedSet := !smartNetwork.tested.IsZero()
+	smartNetwork.mu.Unlock()
+	if hasNetTimer || !testedSet {
+		t.Fatalf("after markSmartNetworkHandled: timer=%v testedSet=%v, want false/true", hasNetTimer, testedSet)
+	}
+
+	// 3. testSmartGroups uses probeGroupsConcurrently with markNetworkProbing & HealthCheckContext.
+	var sawProbing atomic.Bool
+	var hcCalls atomic.Int32
+	urlGroup := adapter.NewProxy(&mockAutoGroupAdapter{
+		name:      "SmartAuto",
+		groupType: constant.URLTest,
+		healthCheckContextFunc: func(context.Context) (map[string]uint16, error) {
+			hcCalls.Add(1)
+			sawProbing.Store(isNetworkProbing("SmartAuto"))
+			return map[string]uint16{"n1": 35}, nil
+		},
+	})
+	tunnel.UpdateProxies(map[string]constant.Proxy{"SmartAuto": urlGroup}, nil)
+
+	testSmartGroups()
+	if hcCalls.Load() != 1 || !sawProbing.Load() {
+		t.Fatalf("testSmartGroups hcCalls=%d sawProbing=%v, want 1/true", hcCalls.Load(), sawProbing.Load())
+	}
+	if isNetworkProbing("SmartAuto") {
+		t.Fatal("network probing marker leaked after testSmartGroups")
 	}
 }
