@@ -21,6 +21,40 @@ import (
 	"github.com/metacubex/mihomo/tunnel"
 )
 
+func waitForFailoverSaveSync(t *testing.T, expectedDir string) {
+	t.Helper()
+	failoverMu.Lock()
+	targetSeq := stateSeq
+	failoverMu.Unlock()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		failoverMu.Lock()
+		pending := hasPendingTask
+		failoverMu.Unlock()
+
+		statsWriteMu.Lock()
+		committedSeq := lastCommittedSeq
+		committedDir := lastCommittedDir
+		statsWriteMu.Unlock()
+
+		if !pending && committedDir == expectedDir && committedSeq >= targetSeq {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf(
+				"timed out waiting for failover save sync (dir=%q, pending=%v, committedDir=%q, committedSeq=%d, wantSeq>=%d)",
+				expectedDir,
+				pending,
+				committedDir,
+				committedSeq,
+				targetSeq,
+			)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func mustGetFailoverStats(t *testing.T) FailoverStats {
 	t.Helper()
 	stats, err := handleGetFailoverStats()
@@ -113,7 +147,7 @@ func TestFailoverStatsRecordAndRollover(t *testing.T) {
 	}
 
 	// 4. Persistence verification: wait for async save worker then verify failover_stats.json content
-	time.Sleep(50 * time.Millisecond)
+	waitForFailoverSaveSync(t, tempDir)
 	filePath := filepath.Join(tempDir, failoverStatsFile)
 	data, err := os.ReadFile(filePath)
 	if err != nil {
@@ -559,8 +593,8 @@ func TestFailoverStatsCoalescingPreservesLatestSnapshot(t *testing.T) {
 	// Unblock disk worker
 	statsWriteMu.Unlock()
 
-	// Wait briefly for worker to drain
-	time.Sleep(100 * time.Millisecond)
+	// Wait for worker to drain latest snapshot
+	waitForFailoverSaveSync(t, tempDir)
 
 	// Memory must be 25
 	stats := mustGetFailoverStats(t)
@@ -592,7 +626,7 @@ func TestFailoverStatsPostResetNewEventNotOverwrittenByReset(t *testing.T) {
 
 	// 1. Initial state: 1 failover
 	recordFailover("G", "A", "B")
-	time.Sleep(50 * time.Millisecond)
+	waitForFailoverSaveSync(t, tempDir)
 
 	// 2. Prepare an older reset task at seq=2 (Total=0)
 	staleResetTask := pendingSaveTask{
@@ -691,7 +725,7 @@ func TestFailoverStatsUnreadableHomeDoesNotWipePreviousHome(t *testing.T) {
 
 	// 7. Record a new event in dir1: must advance to 43 (NOT 1!)
 	recordFailover("G", "B", "C")
-	time.Sleep(50 * time.Millisecond)
+	waitForFailoverSaveSync(t, dir1)
 
 	statsAfter := mustGetFailoverStats(t)
 	if statsAfter.Total != 43 {

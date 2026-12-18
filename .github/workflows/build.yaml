@@ -216,7 +216,7 @@ jobs:
           cargo build --release --manifest-path plugins/code_forge/rust/Cargo.toml
           flutter test
           (cd core && go test -count=1 .)
-          (cd core/Clash.Meta && go test -race -count=1 ./adapter/... ./tunnel/... ./component/age/...)
+          (cd core/Clash.Meta && CGO_ENABLED=1 go test -race -count=1 ./adapter/... ./tunnel/... ./component/age/...)
 
       - name: Generate Checksums
         shell: bash
