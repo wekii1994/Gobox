@@ -89,54 +89,31 @@ class Service {
   String? _notificationTitle;
   bool? _notificationSpeedEnabled;
 
-  bool? get notificationSpeedEnabled => _notificationSpeedEnabled;
-
-  bool needsNotificationTitleSync(String profileName, {bool? speedEnabled}) =>
-      _notificationTitle != profileName ||
-      (speedEnabled != null && _notificationSpeedEnabled != speedEnabled);
-
   @visibleForTesting
   String? get notificationTitle => _notificationTitle;
 
   @visibleForTesting
-  set notificationTitle(String? value) {
-    _notificationTitle = value;
-    if (value == null) {
-      _notificationSpeedEnabled = null;
-    }
+  bool? get notificationSpeedEnabled => _notificationSpeedEnabled;
+
+  @visibleForTesting
+  void setNotificationSyncCache({String? title, bool? speedEnabled}) {
+    _notificationTitle = title;
+    _notificationSpeedEnabled = speedEnabled;
   }
 
-  Future<void> updateNotificationTitle(String profileName) async {
-    await methodChannel.invokeMethod<void>('updateNotificationTitle', {
-      'profileName': profileName,
+  bool needsNotificationSync(String title, {required bool enableSpeed}) =>
+      _notificationTitle != title || _notificationSpeedEnabled != enableSpeed;
+
+  Future<void> syncNotification(
+    String title, {
+    required bool enableSpeed,
+  }) async {
+    await methodChannel.invokeMethod<void>('syncNotification', {
+      'title': title,
+      'enableSpeed': enableSpeed,
     });
-    _notificationTitle = profileName;
-    _notificationSpeedEnabled = false;
-  }
-
-  Future<void> updateNotificationNode(String nodeName) async {
-    await methodChannel.invokeMethod<void>('updateNotificationNode', {
-      'nodeName': nodeName,
-    });
-    _notificationTitle = nodeName;
-  }
-
-  Future<void> updateNotificationSpeed(
-    String profileName,
-    String speedInfo,
-  ) async {
-    await methodChannel.invokeMethod<void>('updateNotificationSpeed', {
-      'profileName': profileName,
-      'speedInfo': speedInfo,
-    });
-    _notificationTitle = profileName;
-    _notificationSpeedEnabled = true;
-  }
-
-  Future<void> restoreNotification() async {
-    _notificationTitle = null;
-    _notificationSpeedEnabled = null;
-    await methodChannel.invokeMethod<void>('restoreNotification');
+    _notificationTitle = title;
+    _notificationSpeedEnabled = enableSpeed;
   }
 
   Future<bool?> setHighPriorityNotification(bool enabled) async {

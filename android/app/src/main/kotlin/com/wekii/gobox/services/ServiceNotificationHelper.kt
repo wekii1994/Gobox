@@ -3,13 +3,21 @@ package com.wekii.gobox.services
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.wekii.gobox.GlobalState
 import com.wekii.gobox.R
+import com.wekii.gobox.RunState
+import com.wekii.gobox.plugins.VpnPlugin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -40,6 +48,64 @@ internal class ServiceNotificationHelper(
 
     @Volatile
     private var pendingSpeedInfo: String? = null
+
+    private var screenReceiver: BroadcastReceiver? = null
+
+    /**
+     * Registers a screen/unlock receiver that restores foreground notifications and live speed ticker.
+     */
+    fun registerScreenStateReceiver() {
+        if (screenReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        VpnPlugin.notifyScreenStateChanged(false)
+                        VpnPlugin.updateSpeedTicker(false)
+                    }
+                    Intent.ACTION_SCREEN_ON -> {
+                        VpnPlugin.notifyScreenStateChanged(true)
+                        refreshOnScreenWake(clearSpeedCache = true, forceRestartTicker = true)
+                    }
+                    Intent.ACTION_USER_PRESENT -> {
+                        VpnPlugin.notifyScreenStateChanged(true)
+                        refreshOnScreenWake(
+                            clearSpeedCache = !VpnPlugin.isSpeedTickerActive(),
+                            forceRestartTicker = false,
+                        )
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            service.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            service.registerReceiver(receiver, filter)
+        }
+        screenReceiver = receiver
+    }
+
+    fun unregisterScreenStateReceiver() {
+        screenReceiver?.let {
+            runCatching { service.unregisterReceiver(it) }
+            screenReceiver = null
+        }
+    }
+
+    private fun refreshOnScreenWake(clearSpeedCache: Boolean, forceRestartTicker: Boolean) {
+        if (GlobalState.currentRunState == RunState.START || GlobalState.isSmartStopped) {
+            resetNotificationBuilder(clearLastText = clearSpeedCache)
+            CoroutineScope(Dispatchers.Main).launch {
+                startForeground()
+            }
+        }
+        VpnPlugin.onScreenWake(forceRestart = forceRestartTicker)
+    }
 
     fun resetNotificationBuilder(clearLastText: Boolean = false) {
         cachedBuilder = null
@@ -207,12 +273,16 @@ internal class ServiceNotificationHelper(
             Log.e(tag, "postNotificationContent startForeground failed, falling back to notify")
         }
 
-        val notified = runCatching {
-            service.getSystemService(NotificationManager::class.java)
-                ?.notify(GlobalState.NOTIFICATION_ID, notification)
-        }.onFailure {
-            Log.e(tag, "postNotificationContent notify error: ${it.message}")
-        }.isSuccess
+        val notificationManager = service.getSystemService(NotificationManager::class.java)
+        val notified = if (notificationManager == null) {
+            false
+        } else {
+            runCatching {
+                notificationManager.notify(GlobalState.NOTIFICATION_ID, notification)
+            }.onFailure {
+                Log.e(tag, "postNotificationContent notify error: ${it.message}")
+            }.isSuccess
+        }
         if (!notified) {
             lastNotificationText = null
         }

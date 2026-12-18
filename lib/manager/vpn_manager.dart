@@ -19,9 +19,9 @@ class VpnManager extends ConsumerStatefulWidget {
 }
 
 class _VpnContainerState extends ConsumerState<VpnManager> {
-  void _syncNotificationTitle() {
+  void _syncNotificationTitle({bool force = false}) {
     if (!globalState.isStart) return;
-    unawaited(globalState.appController.syncNotificationTitleNow());
+    unawaited(globalState.appController.syncNotificationTitleNow(force: force));
   }
 
   @override
@@ -85,7 +85,7 @@ class _VpnContainerState extends ConsumerState<VpnManager> {
     ref.listenManual(
       vpnSettingProvider.select((state) => state.networkSpeedNotification),
       (prev, next) {
-        if (prev != null && prev != next && next) _syncNotificationTitle();
+        if (prev != null && prev != next) _syncNotificationTitle(force: true);
       },
     );
   }

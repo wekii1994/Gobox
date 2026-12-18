@@ -1,9 +1,6 @@
 package com.wekii.gobox.services
 
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Binder
@@ -11,10 +8,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import com.wekii.gobox.ColdStart
 import com.wekii.gobox.GlobalState
-import com.wekii.gobox.RunState
 import com.wekii.gobox.core.Core
 import com.wekii.gobox.extensions.getIpv4RouteAddress
 import com.wekii.gobox.extensions.getIpv6RouteAddress
@@ -35,43 +30,12 @@ class GoboxVpnService : VpnService(), BaseServiceInterface {
             Regex("[a-zA-Z0-9*]+(-[a-zA-Z0-9*]+)*(\\.[a-zA-Z0-9*]+(-[a-zA-Z0-9*]+)*)*")
     }
 
-    private var unlockReceiver: BroadcastReceiver? = null
     private val fairMemoryHelper = FairMemoryHelper(TAG)
     private val notificationHelper = ServiceNotificationHelper(this, TAG)
 
     override fun onCreate() {
         super.onCreate()
-
-        unlockReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    Intent.ACTION_SCREEN_OFF -> {
-                        VpnPlugin.notifyScreenStateChanged(false)
-                        VpnPlugin.updateSpeedTicker(false)
-                        return
-                    }
-                    Intent.ACTION_SCREEN_ON -> {
-                        VpnPlugin.notifyScreenStateChanged(true)
-                        VpnPlugin.updateSpeedTicker(true)
-                    }
-                }
-                if (GlobalState.currentRunState != RunState.START && !GlobalState.isSmartStopped) return
-                notificationHelper.resetNotificationBuilder(clearLastText = true)
-                CoroutineScope(Dispatchers.Main).launch {
-                    startForeground()
-                }
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(unlockReceiver, filter)
-        }
+        notificationHelper.registerScreenStateReceiver()
 
         fairMemoryHelper.register(
             context = this,
@@ -248,10 +212,7 @@ class GoboxVpnService : VpnService(), BaseServiceInterface {
 
     override fun onDestroy() {
         stop()
-        unlockReceiver?.let {
-            unregisterReceiver(it)
-            unlockReceiver = null
-        }
+        notificationHelper.unregisterScreenStateReceiver()
         fairMemoryHelper.unregister(this)
         super.onDestroy()
     }

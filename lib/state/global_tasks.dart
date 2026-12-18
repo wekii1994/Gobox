@@ -138,6 +138,9 @@ extension GlobalStateTasks on GlobalState {
       return;
     }
 
+    if (system.isAndroid) {
+      unawaited(_appController?.syncNotificationTitleNow(force: true));
+    }
     await appController.updateRunTime();
     await appController.updateTraffic();
     await startUpdateTasks([

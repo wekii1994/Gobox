@@ -182,14 +182,9 @@ object ColdStart {
         val options = vpnOptions() ?: return fail("Read VPN options failed")
         if (options.enable && !vpnPermitted()) return fail("VPN permission required")
         GlobalState.isNotificationHighPriority = snapshot.highPriorityNotification
-        if (snapshot.profileName.isNotBlank()) {
-            GlobalState.currentProfileName = snapshot.profileName
-        }
         withContext(Dispatchers.Main) { VpnPlugin.handleStart(options) }
         SmartAutoStop.check(delayMs = SMART_CHECK_DELAY_MS)
-        if (snapshot.speedNotification) {
-            VpnPlugin.handleUpdateNotificationSpeed(snapshot.profileName, "↑0B/s ↓0B/s")
-        }
+        VpnPlugin.syncNotification(snapshot.profileName, snapshot.speedNotification)
         Core.startListeners()
         scheduleCleanup()
     }

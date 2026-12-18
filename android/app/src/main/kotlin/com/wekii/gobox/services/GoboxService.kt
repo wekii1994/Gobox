@@ -1,57 +1,23 @@
 package com.wekii.gobox.services
 
 import android.app.Service
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Binder
-import android.os.Build
 import android.os.IBinder
 import com.wekii.gobox.GlobalState
-import com.wekii.gobox.RunState
 import com.wekii.gobox.core.Core
 import com.wekii.gobox.models.VpnOptions
 import com.wekii.gobox.plugins.VpnPlugin
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class GoboxService : Service(), BaseServiceInterface {
 
     private val binder = LocalBinder()
     private val fairMemoryHelper = FairMemoryHelper("GoboxService")
     private val notificationHelper = ServiceNotificationHelper(this, "GoboxService")
-    private var screenReceiver: BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
-        screenReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    Intent.ACTION_SCREEN_OFF -> {
-                        VpnPlugin.notifyScreenStateChanged(false)
-                        VpnPlugin.updateSpeedTicker(false)
-                        return
-                    }
-                    Intent.ACTION_SCREEN_ON -> {
-                        VpnPlugin.notifyScreenStateChanged(true)
-                        VpnPlugin.updateSpeedTicker(true)
-                    }
-                }
-                if (GlobalState.currentRunState != RunState.START && !GlobalState.isSmartStopped) return
-                notificationHelper.resetNotificationBuilder(clearLastText = true)
-                CoroutineScope(Dispatchers.Main).launch {
-                    startForeground()
-                }
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        }
-        registerReceiver(screenReceiver, filter, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Context.RECEIVER_NOT_EXPORTED else 0)
+        notificationHelper.registerScreenStateReceiver()
 
         fairMemoryHelper.register(
             context = this,
@@ -107,10 +73,7 @@ class GoboxService : Service(), BaseServiceInterface {
 
     override fun onDestroy() {
         stop()
-        screenReceiver?.let {
-            unregisterReceiver(it)
-            screenReceiver = null
-        }
+        notificationHelper.unregisterScreenStateReceiver()
         fairMemoryHelper.unregister(this)
         super.onDestroy()
     }

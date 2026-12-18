@@ -207,41 +207,46 @@ void main() {
     });
   });
 
-  group('Service notificationTitle 同步状态检查', () {
-    test('needsNotificationTitleSync 正确防抖和触发同步', () {
+  group('Service 统一通知同步状态检查', () {
+    test('needsNotificationSync 正确校验标题、网速开关及启停重置', () {
       final s = Service();
 
-      // 初始未同步时，任何节点都需要同步
-      s.notificationTitle = null;
-      expect(s.needsNotificationTitleSync('🇩🇪 德国·移联01'), isTrue);
+      // 初始或重置后未同步，任意节点都需要同步
+      s.setNotificationSyncCache();
+      expect(
+        s.needsNotificationSync('🇩🇪 德国·移联01', enableSpeed: false),
+        isTrue,
+      );
 
-      // 同步完成后，相同节点不需要重复同步
-      s.notificationTitle = '🇩🇪 德国·移联01';
-      expect(s.needsNotificationTitleSync('🇩🇪 德国·移联01'), isFalse);
+      // 同步完成后，相同节点与相同网速开关不需要重复同步
+      s.setNotificationSyncCache(
+        title: '🇩🇪 德国·移联01',
+        speedEnabled: false,
+      );
+      expect(
+        s.needsNotificationSync('🇩🇪 德国·移联01', enableSpeed: false),
+        isFalse,
+      );
 
-      // 节点发生变动时，需要同步
-      expect(s.needsNotificationTitleSync('🇸🇬 新加坡·移联02'), isTrue);
+      // 节点或网速开关任一变动都需要同步
+      expect(
+        s.needsNotificationSync('🇸🇬 新加坡·移联02', enableSpeed: false),
+        isTrue,
+      );
+      expect(
+        s.needsNotificationSync('🇩🇪 德国·移联01', enableSpeed: true),
+        isTrue,
+      );
 
-      // 更新到新节点后，新节点无需重复同步
-      s.notificationTitle = '🇸🇬 新加坡·移联02';
-      expect(s.needsNotificationTitleSync('🇸🇬 新加坡·移联02'), isFalse);
-
-      // 恢复/重置通知后，缓存清空，再次需要同步
-      s.notificationTitle = null;
-      expect(s.needsNotificationTitleSync('🇸🇬 新加坡·移联02'), isTrue);
+      // 缓存重置后再次需要同步
+      s.setNotificationSyncCache();
+      expect(
+        s.needsNotificationSync('🇩🇪 德国·移联01', enableSpeed: false),
+        isTrue,
+      );
     });
 
-    test('updateNotificationNode 保持 notificationTitle 同步并阻止冗余触发', () {
-      final s = Service();
-      s.notificationTitle = '🇩🇪 德国·移联01';
-
-      s.notificationTitle = '🇸🇬 新加坡·移联02';
-      expect(s.notificationTitle, '🇸🇬 新加坡·移联02');
-      expect(s.needsNotificationTitleSync('🇸🇬 新加坡·移联02'), isFalse);
-      expect(s.needsNotificationTitleSync('🇯🇵 日本·移联03'), isTrue);
-    });
-
-    test('speedEnabled 模式切换后仅首次同步，后续由原生 ticker 接管并去重', () async {
+    test('syncNotification 统一同步节点名与网速开关并在原位去重', () async {
       final calls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(const MethodChannel('service'), (call) async {
@@ -254,48 +259,63 @@ void main() {
       });
 
       final s = Service();
-      await s.restoreNotification();
+      s.setNotificationSyncCache();
+
+      // 1. 开启网速模式：触发 syncNotification(enableSpeed: true)
+      expect(
+        s.needsNotificationSync('🇩🇪 德国·移联01', enableSpeed: true),
+        isTrue,
+      );
+      await s.syncNotification('🇩🇪 德国·移联01', enableSpeed: true);
+      expect(s.notificationTitle, '🇩🇪 德国·移联01');
+      expect(s.notificationSpeedEnabled, isTrue);
+      expect(calls.single.method, 'syncNotification');
+      expect(calls.single.arguments, {
+        'title': '🇩🇪 德国·移联01',
+        'enableSpeed': true,
+      });
+
+      // 2. 相同节点与网速开关不再重复推送（实时网速由 Kotlin 协程轮询）
+      expect(
+        s.needsNotificationSync('🇩🇪 德国·移联01', enableSpeed: true),
+        isFalse,
+      );
+
+      // 3. 节点切换时仅推送新标题并维持 enableSpeed: true
       calls.clear();
+      await s.syncNotification('🇸🇬 新加坡·移联02', enableSpeed: true);
+      expect(s.notificationTitle, '🇸🇬 新加坡·移联02');
+      expect(s.notificationSpeedEnabled, isTrue);
+      expect(calls.single.arguments, {
+        'title': '🇸🇬 新加坡·移联02',
+        'enableSpeed': true,
+      });
 
-      // 首次开启网速模式：需要同步一次，触发原生 ticker
+      // 4. 关闭网速模式：同一入口切换为纯节点标题模式
+      calls.clear();
       expect(
-        s.needsNotificationTitleSync('🇩🇪 德国·移联01', speedEnabled: true),
+        s.needsNotificationSync('🇸🇬 新加坡·移联02', enableSpeed: false),
         isTrue,
       );
-      await s.updateNotificationSpeed('🇩🇪 德国·移联01', '↑1KB/s ↓2KB/s');
-      expect(s.notificationSpeedEnabled, isTrue);
-      expect(calls.map((c) => c.method), ['updateNotificationSpeed']);
-
-      // 相同节点与网速开关下后续不再重复同步（交由 Kotlin ensureSpeedTicker 轮询）
+      await s.syncNotification('🇸🇬 新加坡·移联02', enableSpeed: false);
+      expect(s.notificationTitle, '🇸🇬 新加坡·移联02');
+      expect(s.notificationSpeedEnabled, isFalse);
+      expect(calls.single.arguments, {
+        'title': '🇸🇬 新加坡·移联02',
+        'enableSpeed': false,
+      });
       expect(
-        s.needsNotificationTitleSync('🇩🇪 德国·移联01', speedEnabled: true),
+        s.needsNotificationSync('🇸🇬 新加坡·移联02', enableSpeed: false),
         isFalse,
       );
 
-      // 节点发生变化（如先走 updateNotificationNode）：标题同步一次，网速模式保持开启
-      expect(
-        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: true),
-        isTrue,
-      );
-      await s.updateNotificationNode('🇸🇬 新加坡·移联02');
-      expect(s.notificationSpeedEnabled, isTrue);
-      expect(
-        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: true),
-        isFalse,
-      );
-
-      // 关闭网速模式：restoreNotification 后需要补一次非网速标题同步
-      await s.restoreNotification();
+      // 5. stopVpn 会清空缓存，确保下次启动必同步
+      await s.stopVpn();
+      expect(s.notificationTitle, isNull);
       expect(s.notificationSpeedEnabled, isNull);
       expect(
-        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: false),
+        s.needsNotificationSync('🇸🇬 新加坡·移联02', enableSpeed: false),
         isTrue,
-      );
-      await s.updateNotificationTitle('🇸🇬 新加坡·移联02');
-      expect(s.notificationSpeedEnabled, isFalse);
-      expect(
-        s.needsNotificationTitleSync('🇸🇬 新加坡·移联02', speedEnabled: false),
-        isFalse,
       );
     });
   });

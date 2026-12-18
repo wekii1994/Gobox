@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.core.content.getSystemService
 import com.wekii.gobox.GoboxApplication
 import com.wekii.gobox.GlobalState
+import com.wekii.gobox.R
 import com.wekii.gobox.RunState
 import com.wekii.gobox.core.Core
 import com.wekii.gobox.extensions.awaitResult
@@ -67,6 +68,8 @@ data object VpnPlugin {
     private var lastStartForegroundParams: StartForegroundParams? = null
     private val uidPageNameMap = ConcurrentHashMap<Int, String>()
     private var suspendModule: SuspendModule? = null
+
+    private const val SPEED_TICK_INTERVAL_MS = 2000L
 
     private var speedTickerJob: Job? = null
     private val speedTickerLock = Any()
@@ -320,10 +323,18 @@ data object VpnPlugin {
 
     fun updateSpeedTicker(isScreenOn: Boolean) {
         if (isScreenOn) {
-            ensureSpeedTicker()
+            onScreenWake()
         } else {
             stopSpeedTicker()
         }
+    }
+
+    fun isSpeedTickerActive(): Boolean = synchronized(speedTickerLock) {
+        speedTickerJob?.isActive == true
+    }
+
+    fun onScreenWake(forceRestart: Boolean = false) {
+        ensureSpeedTicker(fromWake = true, forceRestart = forceRestart)
     }
 
     fun getCurrentDns(): String {
@@ -484,58 +495,80 @@ data object VpnPlugin {
         }
     }
 
-    fun handleUpdateNotificationTitle(profileName: String) {
-        GlobalState.isSpeedNotificationEnabled = false
-        stopSpeedTicker()
-        if (profileName != GlobalState.currentProfileName) {
-            GlobalState.currentProfileName = profileName
+    private fun readCurrentSpeedInfo(): String {
+        val trafficPair = LongArray(2)
+        return if (Core.readTraffic(trafficPair)) {
+            trafficSpeedInfo(trafficPair[0], trafficPair[1])
+        } else {
+            "0.00B↑ 0.00B↓"
         }
-        updateNotificationTitle(profileName)
     }
 
-    fun handleUpdateNotificationNode(nodeName: String) {
-        if (nodeName.isBlank()) return
-        GlobalState.currentProfileName = nodeName
-        if (GlobalState.isSpeedNotificationEnabled) {
-            val trafficPair = LongArray(2)
-            val speedInfo = if (Core.readTraffic(trafficPair)) {
-                trafficSpeedInfo(trafficPair[0], trafficPair[1])
-            } else {
-                "0.00B↑ 0.00B↓"
+    /**
+     * Synchronizes notification title and live-speed mode idempotently from Dart or native start paths.
+     */
+    fun syncNotification(title: String, enableSpeed: Boolean) {
+        val normalizedTitle = title.trim().ifEmpty { GlobalState.currentProfileName }
+        if (normalizedTitle.isNotEmpty()) {
+            GlobalState.currentProfileName = normalizedTitle
+        }
+        GlobalState.isSpeedNotificationEnabled = enableSpeed
+        if (enableSpeed) {
+            val resolvedTitle = normalizedTitle.ifEmpty {
+                GoboxApplication.getAppContext().getString(R.string.core_connected)
             }
-            updateNotificationSpeed(nodeName, speedInfo)
+            updateNotificationSpeed(resolvedTitle, readCurrentSpeedInfo())
             ensureSpeedTicker()
         } else {
-            updateNotificationTitle(nodeName)
+            stopSpeedTicker()
+            if (normalizedTitle.isNotEmpty()) {
+                updateNotificationTitle(normalizedTitle)
+            } else {
+                restoreNotification()
+            }
         }
-    }
-    fun handleUpdateNotificationSpeed(profileName: String, speedInfo: String) {
-        if (profileName != GlobalState.currentProfileName ||
-            !GlobalState.isSpeedNotificationEnabled
-        ) {
-            GlobalState.currentProfileName = profileName
-            GlobalState.isSpeedNotificationEnabled = true
-        }
-        updateNotificationSpeed(profileName, speedInfo)
-        ensureSpeedTicker()
     }
 
     private fun isInteractive(): Boolean =
         GoboxApplication.getAppContext().getSystemService<PowerManager>()?.isInteractive != false
 
-    private fun ensureSpeedTicker() {
+    private fun ensureSpeedTicker(fromWake: Boolean = false, forceRestart: Boolean = false) {
         synchronized(speedTickerLock) {
             if (!GlobalState.isSpeedNotificationEnabled) return
             if (GlobalState.currentRunState != RunState.START) return
-            if (speedTickerJob?.isActive == true) return
-            if (!isInteractive()) return
+            if (forceRestart) {
+                speedTickerJob?.cancel()
+                speedTickerJob = null
+            } else if (speedTickerJob?.isActive == true) {
+                return
+            }
+            if (!fromWake && !isInteractive()) return
             speedTickerJob = scope.launch {
+                if (fromWake && !isInteractive()) {
+                    var interactiveReady = false
+                    repeat(10) {
+                        delay(100)
+                        if (isInteractive()) {
+                            interactiveReady = true
+                            return@repeat
+                        }
+                    }
+                    if (!interactiveReady) return@launch
+                }
                 val trafficPair = LongArray(2)
                 var lastUp = -1L
                 var lastDown = -1L
                 var lastProfile = ""
+                var firstTick = true
                 while (isActive) {
-                    delay(1000)
+                    if (firstTick) {
+                        firstTick = false
+                        if (!fromWake) {
+                            delay(SPEED_TICK_INTERVAL_MS)
+                        }
+                    } else {
+                        delay(SPEED_TICK_INTERVAL_MS)
+                    }
                     if (!GlobalState.isSpeedNotificationEnabled || !isInteractive()) break
                     if (GlobalState.currentRunState == RunState.STOP) break
                     if (GlobalState.currentRunState != RunState.START || goBoxService == null) {
@@ -587,19 +620,19 @@ data object VpnPlugin {
         }
     }
 
-    fun updateNotificationTitle(profileName: String) {
+    private fun updateNotificationTitle(profileName: String) {
         dispatchNotificationUpdate("updateNotificationTitle") {
             it.updateNotificationTitle(profileName)
         }
     }
 
-    fun updateNotificationSpeed(profileName: String, speedInfo: String) {
+    private fun updateNotificationSpeed(profileName: String, speedInfo: String) {
         dispatchNotificationUpdate("updateNotificationSpeed") {
             it.updateNotificationSpeed(profileName, speedInfo)
         }
     }
 
-    fun restoreNotification() {
+    private fun restoreNotification() {
         GlobalState.isSpeedNotificationEnabled = false
         stopSpeedTicker()
         dispatchNotificationUpdate("restoreNotification") {

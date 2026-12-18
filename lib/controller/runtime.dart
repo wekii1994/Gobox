@@ -49,27 +49,11 @@ extension AppControllerRuntime on AppController {
     final title = getPhysicalOutboundTitle();
     final enableSpeed = _ref.read(vpnSettingProvider).networkSpeedNotification;
     if (!force &&
-        !service.needsNotificationTitleSync(
-          title,
-          speedEnabled: enableSpeed,
-        )) {
+        !service.needsNotificationSync(title, enableSpeed: enableSpeed)) {
       return;
     }
     try {
-      if (service.notificationSpeedEnabled == null ||
-          service.notificationSpeedEnabled != enableSpeed) {
-        if (enableSpeed) {
-          final snapshot = await clashCore.getTrafficSnapshot();
-          await service.updateNotificationSpeed(
-            title,
-            snapshot.now.toString(),
-          );
-        } else {
-          await service.updateNotificationTitle(title);
-        }
-      } else {
-        await service.updateNotificationNode(title);
-      }
+      await service.syncNotification(title, enableSpeed: enableSpeed);
     } catch (e) {
       commonPrint.warn('Failed to sync notification title: $e');
     }
@@ -82,8 +66,8 @@ extension AppControllerRuntime on AppController {
     try {
       final isInit = await clashCore.isInit;
       if (!isInit) return;
-      await updateGroups();
       await syncNotificationTitleNow(force: true);
+      await updateGroups();
     } catch (e) {
       commonPrint.warn('Failed to sync notification on screen wake: $e');
     } finally {

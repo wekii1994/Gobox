@@ -457,15 +457,12 @@ class NetworkSpeedNotificationItem extends ConsumerWidget {
       subtitle: Text(appLocalizations.networkSpeedNotificationDesc),
       delegate: SwitchDelegate(
         value: networkSpeedNotification,
-        onChanged: (bool value) async {
+        onChanged: (bool value) {
           ref
               .read(vpnSettingProvider.notifier)
               .updateState(
                 (state) => state.copyWith(networkSpeedNotification: value),
               );
-          if (!value && system.isAndroid) {
-            await service?.restoreNotification();
-          }
         },
       ),
     );
