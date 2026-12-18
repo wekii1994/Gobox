@@ -140,9 +140,10 @@ func TestSmartNetworkProbeAndSuspendGuards(t *testing.T) {
 		t.Fatalf("after markSmartNetworkHandled: timer=%v testedSet=%v, want false/true", hasNetTimer, testedSet)
 	}
 
-	// 3. testSmartGroups uses probeGroupsConcurrently with markNetworkProbing & HealthCheckContext.
+	// 3. testSmartGroups uses probeGroupsConcurrently with markNetworkProbing & HealthCheckContext
+	// and probes only URLTest groups (not Fallback groups).
 	var sawProbing atomic.Bool
-	var hcCalls atomic.Int32
+	var hcCalls, fallbackCalls atomic.Int32
 	urlGroup := adapter.NewProxy(&mockAutoGroupAdapter{
 		name:      "SmartAuto",
 		groupType: constant.URLTest,
@@ -152,11 +153,22 @@ func TestSmartNetworkProbeAndSuspendGuards(t *testing.T) {
 			return map[string]uint16{"n1": 35}, nil
 		},
 	})
-	tunnel.UpdateProxies(map[string]constant.Proxy{"SmartAuto": urlGroup}, nil)
+	fallbackGroup := adapter.NewProxy(&mockAutoGroupAdapter{
+		name:      "FallbackGroup",
+		groupType: constant.Fallback,
+		healthCheckContextFunc: func(context.Context) (map[string]uint16, error) {
+			fallbackCalls.Add(1)
+			return map[string]uint16{"n2": 45}, nil
+		},
+	})
+	tunnel.UpdateProxies(map[string]constant.Proxy{
+		"SmartAuto":     urlGroup,
+		"FallbackGroup": fallbackGroup,
+	}, nil)
 
 	testSmartGroups()
-	if hcCalls.Load() != 1 || !sawProbing.Load() {
-		t.Fatalf("testSmartGroups hcCalls=%d sawProbing=%v, want 1/true", hcCalls.Load(), sawProbing.Load())
+	if hcCalls.Load() != 1 || fallbackCalls.Load() != 0 || !sawProbing.Load() {
+		t.Fatalf("testSmartGroups hcCalls=%d fallbackCalls=%d sawProbing=%v, want 1/0/true", hcCalls.Load(), fallbackCalls.Load(), sawProbing.Load())
 	}
 	if isNetworkProbing("SmartAuto") {
 		t.Fatal("network probing marker leaked after testSmartGroups")

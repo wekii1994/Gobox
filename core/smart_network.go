@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/adapter"
-	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
 )
 
@@ -137,7 +137,7 @@ func collectSmartURLTestGroups() []*adapter.Proxy {
 		if !ok {
 			continue
 		}
-		if _, ok := group.(*outboundgroup.URLTest); !ok {
+		if group.Type() != constant.URLTest {
 			continue
 		}
 		groups = append(groups, outbound)
