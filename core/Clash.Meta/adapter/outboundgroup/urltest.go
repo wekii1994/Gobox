@@ -157,6 +157,32 @@ func (u *URLTest) fast(touch bool) C.Proxy {
 			}
 		}
 
+		recordFastSwitch := func(oldFast C.Proxy, oldExists bool, next C.Proxy) {
+			if !u.probing.Load() && oldFast != nil && next != nil && oldFast.Name() != next.Name() {
+				notifyChanged = true
+				oldNodeAlive = oldExists && oldFast.AliveForTestUrl(u.testUrl)
+				oldNodeName = oldFast.Name()
+				newNodeName = next.Name()
+			}
+		}
+
+		oldFast := u.fastNode
+		if pick := u.smartPick(proxies); pick != nil {
+			u.fastNode = pick
+			oldExists := false
+			if oldFast != nil {
+				oldName := oldFast.Name()
+				for _, proxy := range proxies {
+					if proxy.Name() == oldName {
+						oldExists = true
+						break
+					}
+				}
+			}
+			recordFastSwitch(oldFast, oldExists, pick)
+			return pick, nil
+		}
+
 		fast := proxies[0]
 		minDelay := fast.LastDelayForTestUrl(u.testUrl)
 		fastNotExist := u.fastNode == nil || fast.Name() != u.fastNode.Name()
@@ -177,7 +203,6 @@ func (u *URLTest) fast(touch bool) C.Proxy {
 			}
 
 		}
-		oldFast := u.fastNode
 		if keep := u.keepDeadFastNode(proxies, fast); keep != nil {
 			u.fastNode = keep
 			return keep, nil
@@ -186,13 +211,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
 		if u.fastNode == nil || fastNotExist || !u.fastNode.AliveForTestUrl(u.testUrl) || u.fastNode.LastDelayForTestUrl(u.testUrl) > fast.LastDelayForTestUrl(u.testUrl)+u.tolerance {
 			u.fastNode = fast
 		}
-		if !u.probing.Load() && oldFast != nil && u.fastNode != nil && oldFast.Name() != u.fastNode.Name() {
-			notifyChanged = true
-			oldExists := !fastNotExist
-			oldNodeAlive = oldExists && oldFast.AliveForTestUrl(u.testUrl)
-			oldNodeName = oldFast.Name()
-			newNodeName = u.fastNode.Name()
-		}
+		recordFastSwitch(oldFast, !fastNotExist, u.fastNode)
 		return u.fastNode, nil
 	})
 	if shared && touch { // a shared fastSingle.Do() may cause providers untouched, so we touch them again

@@ -373,7 +373,7 @@ func probeProvidersFallback(ctx context.Context, providerMap map[string]P.ProxyP
 	}
 	var items []providerProbeItem
 	seen := make(map[string]bool)
-	defaultTestURL := "http://www.gstatic.com/generate_204"
+	defaultTestURL := constant.DefaultTestURL()
 
 	for _, p := range providerMap {
 		if p == nil {

@@ -55,7 +55,10 @@ class _ClashContainerState extends ConsumerState<ClashManager>
                 ProfileSwitchMode.fullRestart;
         unawaited(
           globalState.appController
-              .handleChangeProfile(hardRestart: fullRestart)
+              .handleChangeProfile(
+                hardRestart: fullRestart,
+                previousProfileId: prev?.a != next.a ? prev?.a : null,
+              )
               .catchError((Object _) {}),
         );
       }
@@ -69,6 +72,12 @@ class _ClashContainerState extends ConsumerState<ClashManager>
     ref.listenManual(coreStateProvider, (prev, next) async {
       if (prev != next) {
         await clashCore.setState(next);
+        if (prev?.delayHistory == true && !next.delayHistory) {
+          await clashCore.clearDelayHistory();
+        }
+        if (prev != null && prev.smartNetwork != next.smartNetwork) {
+          _refreshDelaySort();
+        }
       }
     });
     ref.listenManual(updateParamsProvider, (prev, next) {
@@ -121,6 +130,7 @@ class _ClashContainerState extends ConsumerState<ClashManager>
     if (!mounted || delayTestCoordinator.isTesting) return;
     final proxiesStyle = ref.read(proxiesStyleSettingProvider);
     if (proxiesStyle.sortType != ProxiesSortType.delay &&
+        proxiesStyle.sortType != ProxiesSortType.stability &&
         !proxiesStyle.hideTimeoutProxies) {
       return;
     }
@@ -150,6 +160,23 @@ class _ClashContainerState extends ConsumerState<ClashManager>
       _notifyError(log.payload);
     }
     super.onLog(log);
+  }
+
+  @override
+  void onTunForwarding(String interfaceName) {
+    final command =
+        'Set-NetIPInterface -InterfaceAlias "$interfaceName" -AddressFamily IPv4 -Forwarding Disabled';
+    unawaited(
+      globalState.showMessage(
+        message: TextSpan(
+          text:
+              '${appLocalizations.tunForwardingConflict(interfaceName)}\n$command',
+        ),
+        cancelable: false,
+        copyText: command,
+      ),
+    );
+    super.onTunForwarding(interfaceName);
   }
 
   @override

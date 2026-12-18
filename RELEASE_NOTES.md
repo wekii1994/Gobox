@@ -1,38 +1,44 @@
-## 🚀 Gobox v1.20.4-2 更新说明
+## 🚀 Gobox v1.20.5-1 更新说明
 
-本版本在 `v1.20.4-1` 同步上游 Bettbox 官方正式版 `v1.20.4` 的基础上，完成与上游新机制重合逻辑的清理与边界收敛优化：
+本版本同步合并上游 Bettbox 官方正式版 `v1.20.5` 全部更新，并将 Gobox 专属增强功能完整适配到新拆分的 Dart 与 Go 核心架构上，确保行为一致、无冲突回归。
 
-### 🛠️ 架构清理与适配收敛
-1. **消除 Android 通知栏网速与物理节点同步双定时器冲突**
-   - 在 `Service.needsNotificationTitleSync` 与 `AppController` 中补充 `speedEnabled` 模式追踪，开启实时网速时仅在节点名或开关模式变动时同步一次，每秒网速刷新交由原生 `ensureSpeedTicker()` 接管，避免 Dart/Kotlin 双端互相覆盖通知文本。
-   - 在 `updateGroups()` 与 `syncNotificationTitleNow()` 中增加 `globalState.isScreenOn` 护栏，减少息屏状态下无效的后台跨通道通知调用。
-2. **收敛订阅健康检查参数改写，尊重订阅显式配置**
-   - 结合上游「高级设置」新增的自定义测速间隔与延迟容差，`core/patch.go` 改为仅在字段缺失或非法时兜底默认值（`tolerance: 50`、`interval: 300`、`max-failed-times: 3`、`expected-status: 200-204`）并保留标量类型解析，不再强行钳制订阅自身配置的大容差与长间隔。
-3. **清理历史冗余代码与冷启动阻塞**
-   - 移除 `lib/main.dart` 中重复的阻塞式 `await uiManager.initializeUI()`，沿用上游首帧异步加载与按需等待路径。
-   - 清理废弃的 `ThemeProps.useDarkIcon` 字段及 `darkIcon` / `highRefreshRate` 多语言遗留键；收敛更新器校验逻辑为统一请求 `sha256sums.txt`（保留 `./` 前缀兼容解析）。
+### 🌟 同步上游正式版 v1.20.5 新特性
+1. **智能选优与延迟历史（Smart Takeover / SmartPick / Delay History）**
+   - 新增延迟历史采集（`delay.db`）、稳定性排行榜（`delayStability`）与一键智能接管模式（`smartTakeover`）、智能切换灵敏度调节及延迟图表显示模式切换。
+   - 新增网络感知重测（`smartNetwork`）、恢复默认测速 URL 覆写开关与测速并发/超时优化。
+2. **内核与网络路径增强**
+   - 升级 Mihomo 内核、引入 `sing-tun` 与 `mipstack` 优化分支，新增异步 Relay 与 UDP 批处理收发路径，提升高并发转发吞吐与稳定性。
+   - 优化核心配置解析、节点计数缓存、规则集加载与 Windows/Linux TUN 相关处理，启用 MetaCubeX Go 1.26 (`GOEXPERIMENT=nogreenteagc`) 工具链构建。
+3. **Android 与交互体验改进**
+   - 完善 Android VPN 启动权限延迟请求与重试逻辑；Smart Auto Stop 挂起状态下支持持久化维持核心挂起。
+   - 优化配置列表节点计数、节点批量删除、流量计费用量单行样式与自动识别、TV 端焦点与物理网段二维码导出、弹窗子菜单滑动过渡、无障碍语义与桌面端退出看门狗等诸多细节。
 
----
-
-### 📋 v1.20.4-1 基础同步要点
-1. **策略组变更免轮询与后台通知栏同步融合**：同步上游 Go 核心事件驱动推送架构，保留 Android 后台物理出口节点实时通知能力。
-2. **主题壁纸、按钮样式与页面缩放共存适配**：完整保留 `ThemeProps.pageScale` 全局缩放（60%–120%）与弹窗坐标修正，同步合入上游壁纸背景、操作栏样式、`DisableQuicSection` 与包名对齐（`com.wekii.gobox`）。
-
----
-
-### 🌟 同步上游正式版 v1.20.4 新特性
-1. **个性化壁纸与操作栏样式**：支持设置自定义壁纸、多页面作用域与透明卡片质感，新增多种操作栏按钮风格。
-2. **内核与网络增强**：
-   - 升级 Mihomo 内核；QUIC 屏蔽支持绕过直连规则；支持节点解析独立 DNS（`node_dns.go`）与非活跃 DNS 覆写跳过重载。
-   - Android 默认优先使用物理网络默认 DNS；Fallback 固定节点失效时优先切至首个可用节点；切换策略组不再冗余重测 `dialer-proxy` 依赖节点。
-3. **Android 与桌面体验优化**：
-   - 更新安装优先拉起系统默认安装器，应用内更新失败自动回退；失焦状态保留刷新与前台保活，退出优雅关闭 TUN；桌面开机等待网络就绪再自动连接。
-   - 支持配置/节点搜索、本地规则集文件、任意扩展名配置导入、Overlay 开机自动连接、WebDAV 基于 Dio 重写，升级 QuickJS 至 `0.15`。
+### 🛠️ Gobox 同步适配与关键修复
+1. **桥接 SmartPick 与故障转移 / Android 通知栏推送**
+   - 在 `URLTest.fast()` 中抽象公共 `recordFastSwitch` 路径，修复上游 `SmartPick` 选路提前返回时绕过 `OnGroupNowChanged` / `OnGroupSelectionChanged` 回调的问题，确保切换节点时故障转移事件、陈旧连接清理与 Android 通知栏标题同步正常工作。
+   - `resetSmartPicks()` 对齐使用 `isGroupNotificationPushEnabled()` 判定，保持锁屏与后台状态下的节点通知一致性。
+2. **Smart Auto Stop 挂起状态同步网络探测**
+   - 对齐上游 `v1.20.5` 配置重载期间保留挂起状态的新机制，在 `enterSuspend()` 与 `enterDozeSuspend()` 中同步调用 `setNetworkProbeSuspended(true)`，防止挂起态下误触发故障转移探测。
+3. **Android 原生桥接与 Dart 模块拆分迁移**
+   - 对齐 `com.wekii.gobox` 包名升级 JNI `updateNetworkKey` / `startListener` 导出与 `VpnPlugin` 延迟授权流程，保留网速通知与物理出口节点队列同步。
+   - 将通知栏同步、屏幕唤醒刷新与备份恢复兼容逻辑（同时兼容 `.gobox_marker` 与 `.bettbox_marker`）完整迁移至 `lib/state/*` 与 `lib/controller/*` 拆分目录，并保留 `ThemeProps.pageScale` 与 `ActionStyle.capsule` 双字段共存。
 
 ### 🛡️ Gobox 专属增强功能完整保留
-1. **被动故障转移检测与快速故障倒换（Passive Failover）**：零轮询轻量级故障感知机制，节点失效毫秒级自动倒换。
-2. **故障转移统计看板（Failover Stats）**：工具箱实时可视化与历史记录追踪面板，全语言本地化完整呈现。
-3. **网络重置全并发节点健康嗅探**：网络切换时全并发覆盖所有策略组，毫秒级定位可用节点。
-4. **Android 通知栏出口物理节点实时同步与亮屏刷新**：前后台与亮屏节点变化毫秒级同步。
-5. **全局页面缩放（Page Scaling）**：60%–120% 自由缩放与弹窗坐标系对齐。
-6. **应用内安全更新器**：支持修订/预发布版本解析与 `sha256sums.txt`（含 `./` 路径前缀兼容）校验。
+1. **被动故障转移检测与快速故障倒换（Passive Failover）**
+2. **故障转移统计看板（Failover Stats）**
+3. **网络重置全并发节点健康嗅探**
+4. **Android 通知栏出口物理节点实时同步与亮屏刷新**
+5. **全局页面缩放（Page Scaling，60%–120%）**
+6. **应用内安全更新器（修订版与 `sha256sums.txt` 校验）**
+
+---
+
+## 📜 历史版本
+
+### 🚀 Gobox v1.20.4-2 更新说明
+- 消除 Android 通知栏网速与物理节点同步双定时器冲突，新增息屏护栏。
+- 收敛订阅健康检查参数改写，尊重订阅显式配置。
+- 移除启动阻塞与废弃字段，统一更新器校验逻辑。
+
+### 📋 Gobox v1.20.4-1 基础同步要点
+- 同步上游正式版 v1.20.4，保留故障转移、页面缩放、通知栏节点同步与包名对齐。

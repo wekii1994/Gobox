@@ -1,5 +1,4 @@
 import 'package:gobox/common/common.dart';
-import 'package:gobox/controller.dart';
 import 'package:gobox/enum/enum.dart';
 import 'package:gobox/l10n/l10n.dart';
 import 'package:gobox/models/models.dart';

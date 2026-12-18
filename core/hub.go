@@ -104,6 +104,7 @@ func handleStartListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	isRunning = true
+	adapterProvider.HoldHealthChecks(healthCheckStartHold)
 	updateListeners()
 	resolver.ResetConnection()
 	activateAutoOverlays()
@@ -115,8 +116,10 @@ func handleStopListener() bool {
 	defer runLock.Unlock()
 	isRunning = false
 	listener.StopListener()
+	renewInboundListeners()
 	resetOverlays(tunnel.Proxies(), tunnel.Providers())
 	toolbox.FlushTrafficStats()
+	flushDelayStore(true)
 	return true
 }
 
@@ -152,6 +155,7 @@ func handleShutdown() bool {
 	setNetworkProbeSession(false)
 	toolbox.FlushTrafficStats()
 	toolbox.FlushKvStore()
+	closeDelayStore()
 	stopListeners()
 	executor.Shutdown()
 	tryUnloadGeoData()
@@ -180,7 +184,7 @@ func handleValidateConfig(params *ValidateConfigParams) string {
 		if err != nil {
 			return err.Error()
 		}
-		if constant.DefaultTestURL == params.Setup.TestURL && len(overlayProxies(prepared.cfg.Proxies, prepared.cfg.Providers)) == 0 {
+		if constant.DefaultTestURL() == params.Setup.TestURL && len(overlayProxies(prepared.cfg.Proxies, prepared.cfg.Providers)) == 0 {
 			storePreparedSetup(prepared)
 			return ""
 		}
@@ -407,6 +411,7 @@ func handleChangeProxy(data string, fn func(string string)) {
 			fn(err.Error())
 			return
 		}
+		noteSmartGroup(groupName)
 
 		fn("")
 	}()
@@ -491,11 +496,13 @@ func testProxyDelay(ctx context.Context, name, testUrl string, timeout int64) De
 }
 
 func handleAsyncTestDelay(paramsString string, fn func(string)) {
-	mBatch.Go(paramsString, func() (bool, error) {
+	go func() {
+		asyncDelaySlots <- struct{}{}
+		defer func() { <-asyncDelaySlots }()
 		var params = &TestDelayParams{}
 		if err := json.Unmarshal([]byte(paramsString), params); err != nil {
 			fn("")
-			return false, nil
+			return
 		}
 		testUrl := delayTestURL(params.TestUrl)
 		ctx, batch := startDelayBatch([]delayTarget{{Name: params.ProxyName, Url: testUrl}})
@@ -503,8 +510,7 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 		finishDelayBatch(batch)
 		data, _ := json.Marshal(delay)
 		fn(string(data))
-		return false, nil
-	})
+	}()
 }
 
 func handleCloseConnections() bool {
@@ -805,6 +811,7 @@ func recordLogHistory(entry logEntry) {
 	logHistoryLock.Lock()
 	defer logHistoryLock.Unlock()
 	if len(logHistory) >= maxLogHistory {
+		logHistory[0] = logEntry{}
 		logHistory = logHistory[1:]
 	}
 	logHistory = append(logHistory, entry)
@@ -1043,7 +1050,11 @@ func handleGetMode() string {
 	return tunnel.Mode().String()
 }
 
+var setStateMu sync.Mutex
+
 func handleSetState(params string) {
+	setStateMu.Lock()
+	defer setStateMu.Unlock()
 	_ = json.Unmarshal([]byte(params), state.CurrentState)
 	tunnel.SetBlockQUIC(
 		state.CurrentState.VpnProps.DisableQuic,
@@ -1053,6 +1064,10 @@ func handleSetState(params string) {
 		state.CurrentState.TrafficStats,
 		state.CurrentState.CurrentProfileName,
 	)
+	configureDelayStore(state.CurrentState.DelayHistory)
+	configureSmartNetwork(state.CurrentState.SmartNetwork, state.CurrentState.NetworkKey)
+	configureSmartSensitivity(state.CurrentState.SmartSensitivity)
+	configureSmartPick(state.CurrentState.SmartPick)
 }
 
 func configSnippet(rawCfg *config.RawConfig) map[string]any {
@@ -1072,6 +1087,9 @@ func configSnippet(rawCfg *config.RawConfig) map[string]any {
 }
 
 func handleGetConfig(params *GetConfigParams) (any, error) {
+	if params.Count {
+		return countProfileProxies(params.Path, params.AgeSecretKey, params.ProvidersPath)
+	}
 	rawCfg, err := readProfile(params.Path, params.AgeSecretKey)
 	if err != nil {
 		return nil, err
@@ -1103,6 +1121,7 @@ func handleExportConfig(params *ExportConfigParams) error {
 			return err
 		}
 	}
+	prependScriptNodes(rawCfg, params.Nodes)
 	exported := struct {
 		*config.RawConfig
 		NodeDns *nodeDnsExport `json:"x-node-dns,omitempty"`
@@ -1115,6 +1134,53 @@ func handleExportConfig(params *ExportConfigParams) error {
 		return err
 	}
 	return writeProfileFile(params.Output, bytes, false)
+}
+
+func countProfileProxies(path string, ageSecretKey string, providersPath string) (int, error) {
+	buf, err := readFile(path)
+	if err != nil {
+		return 0, err
+	}
+	buf, err = decryptProfileBytes(buf, ageSecretKey)
+	if err != nil {
+		return 0, err
+	}
+	start, end, items, scanned := config.ScanProxyItems(buf)
+	if scanned && !bytes.Contains(buf, []byte("proxy-providers")) {
+		return len(items), nil
+	}
+	if scanned && start >= 0 {
+		buf = append(append(make([]byte, 0, len(buf)-(end-start)), buf[:start]...), buf[end:]...)
+	}
+	var cfg struct {
+		Proxy         []struct{}                `yaml:"proxies"`
+		ProxyProvider map[string]map[string]any `yaml:"proxy-providers"`
+	}
+	if err := yaml.Unmarshal(patchYamlShortID(buf), &cfg); err != nil {
+		return 0, err
+	}
+	count := len(cfg.Proxy)
+	if scanned {
+		count = len(items)
+	}
+	return count + countProviderProxies(cfg.ProxyProvider, expandOptions{
+		ProvidersPath: providersPath,
+		AgeSecretKey:  ageSecretKey,
+		Offline:       true,
+	}), nil
+}
+
+func decryptProfileBytes(buf []byte, ageSecretKey string) ([]byte, error) {
+	if !bytes.HasPrefix(buf, []byte(age.FileHeader)) {
+		return buf, nil
+	}
+	ageMutex.Lock()
+	defer ageMutex.Unlock()
+	if ageSecretKey != "" {
+		age.SetGlobalSecretKeys(ageSecretKey)
+		defer age.SetGlobalSecretKeys()
+	}
+	return age.DecryptBytes(buf)
 }
 
 func readProfile(path string, ageSecretKey string) (*config.RawConfig, error) {
@@ -1434,17 +1500,21 @@ func handleSetupConfig(bytes []byte) *SetupResult {
 		log.Errorln("unmarshalRawConfig error %v", err)
 		return &SetupResult{Message: err.Error()}
 	}
-	clearSuspendedHealthChecks()
-	clearSuspendedWireGuard()
-	suspendModeLock.Lock()
-	currentSuspendMode = 0
-	setNetworkProbeSuspended(false)
-	toolbox.SuspendTrafficStats(false)
-	suspendModeLock.Unlock()
 	global, err := setupConfig(params)
 	if err != nil {
 		return &SetupResult{Message: err.Error()}
 	}
+	suspendModeLock.Lock()
+	switch currentSuspendMode {
+	case 1:
+		clearSuspendedHealthChecks()
+		clearSuspendedWireGuard()
+		enterSuspend()
+	case 2:
+		clearSuspendedHealthChecks()
+		enterDozeSuspend()
+	}
+	suspendModeLock.Unlock()
 	return &SetupResult{Global: global}
 }
 
@@ -1452,6 +1522,38 @@ var (
 	currentSuspendMode = 0
 	suspendModeLock    sync.Mutex
 )
+
+func enterSuspend() {
+	setNetworkProbeSuspended(true)
+	markDelayGrace()
+	go flushDelayStore(true)
+	tunnel.OnSuspend()
+	pauseHealthChecks()
+	pauseWireGuard()
+
+	mihomoNtp.ReCreateNTPService("", 0, "", nil, false)
+
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
+		_ = c.Close()
+		return true
+	})
+	resetOverlays(tunnel.Proxies(), tunnel.Providers())
+	closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
+	cachefile.FlushPendingFakeIP()
+
+	freeCoreMemory(true)
+}
+
+func enterDozeSuspend() {
+	setNetworkProbeSuspended(true)
+	markDelayGrace()
+	go flushDelayStore(true)
+	pauseHealthChecks()
+	closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
+	cachefile.FlushPendingFakeIP()
+	toolbox.SuspendTrafficStats(true)
+	freeCoreMemory(true)
+}
 
 func handleSuspend(mode int) bool {
 	if !isInit {
@@ -1467,21 +1569,7 @@ func handleSuspend(mode int) bool {
 			return true
 		}
 		log.Infoln("[APP] Suspend mode enabled")
-		tunnel.OnSuspend()
-		pauseHealthChecks()
-		pauseWireGuard()
-
-		mihomoNtp.ReCreateNTPService("", 0, "", nil, false)
-
-		statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
-			_ = c.Close()
-			return true
-		})
-		resetOverlays(tunnel.Proxies(), tunnel.Providers())
-		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
-		cachefile.FlushPendingFakeIP()
-
-		freeCoreMemory(true)
+		enterSuspend()
 		currentSuspendMode = 1
 
 	case 2:
@@ -1490,11 +1578,7 @@ func handleSuspend(mode int) bool {
 			return true
 		}
 		log.Infoln("[APP] Doze suspend mode enabled")
-		pauseHealthChecks()
-		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
-		cachefile.FlushPendingFakeIP()
-		toolbox.SuspendTrafficStats(true)
-		freeCoreMemory(true)
+		enterDozeSuspend()
 		currentSuspendMode = 2
 
 	case 0:
@@ -1503,6 +1587,7 @@ func handleSuspend(mode int) bool {
 			return true
 		}
 		log.Infoln("[APP] Resume from suspend")
+		markDelayGrace()
 		prevMode := currentSuspendMode
 		currentSuspendMode = 0
 		toolbox.SuspendTrafficStats(false)
@@ -1538,19 +1623,24 @@ func handleSuspend(mode int) bool {
 }
 
 func init() {
+	route.SetEmbedMode(true)
 	adapter.UrlTestHook = func(url string, name string, delay uint16) {
 		value := int32(-1)
 		if delay != 0 {
 			value = int32(delay)
 		}
 		pushDelay(Delay{Url: url, Name: name, Value: value})
+		recordDelaySample(url, name, delay)
+		noteSmartSample(url)
 	}
-	route.SwitchProxiesCallback = func(string, string) {
+	route.SwitchProxiesCallback = func(group string, _ string) {
 		notifyGroupsChanged()
+		noteSmartGroup(group)
 	}
 	route.StateChangedCallback = notifyGroupsChanged
 	adapterProvider.OnProxiesUpdated = func(string) {
 		notifyGroupsChanged()
+		scheduleSmartPick()
 	}
 	statistic.DefaultRequestNotify = func(c statistic.Tracker) {
 		info := c.Info()
@@ -1560,10 +1650,7 @@ func init() {
 		if !isStreamingRequests.Load() {
 			return
 		}
-		sendMessage(Message{
-			Type: RequestMessage,
-			Data: info,
-		})
+		sendRequestMessage(info)
 	}
 }
 
@@ -1573,6 +1660,7 @@ func recordRequestHistory(info *statistic.TrackerInfo) {
 	requestHistoryLock.Lock()
 	defer requestHistoryLock.Unlock()
 	if len(requestHistory) >= maxRequestHistory {
+		requestHistory[0] = nil
 		requestHistory = requestHistory[1:]
 	}
 	requestHistory = append(requestHistory, info)

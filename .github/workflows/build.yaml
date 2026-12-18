@@ -180,9 +180,9 @@ jobs:
       - name: Setup Golang
         uses: actions/setup-go@v6
         with:
-          go-version: '1.25.x'
+          go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
+          go-version: '1.26'
           cache-dependency-path: core/go.sum
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:

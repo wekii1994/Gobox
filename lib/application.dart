@@ -13,12 +13,12 @@ import 'package:gobox/models/models.dart';
 import 'package:gobox/plugins/app.dart';
 import 'package:gobox/providers/providers.dart';
 import 'package:gobox/state.dart';
+import 'package:gobox/widgets/sidebar.dart';
 import 'package:gobox/widgets/wallpaper.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'controller.dart';
 import 'pages/pages.dart';
 
 class Application extends ConsumerStatefulWidget {
@@ -334,6 +334,16 @@ class ApplicationState extends ConsumerState<Application>
               await system.updateDns(!ref.read(systemDnsTakeoverProvider));
             }
             unawaited(globalState.appController.updateLocalNetwork());
+            if (system.isDesktop) {
+              unawaited(
+                Future.delayed(
+                  const Duration(seconds: 5),
+                  () => globalState.appController.updateLocalNetwork(
+                    silent: true,
+                  ),
+                ),
+              );
+            }
             globalState.appController.addCheckIpNumDebounce();
           },
           child: child,
@@ -390,20 +400,25 @@ class ApplicationState extends ConsumerState<Application>
                 builder: (_, child) {
                   return Directionality(
                     textDirection: TextDirection.ltr,
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: globalState.animationEnabled,
-                      builder: (_, enabled, _) {
-                        return TickerMode(
-                          enabled: enabled,
-                          child: _buildApp(
-                            WallpaperHost(
-                              child: AppSidebarContainer(
-                                child: _buildPlatformApp(child!),
+                    child: ActionIconTheme(
+                      data: themeProps.usePhosphorIcons
+                          ? phosphorActionIconTheme
+                          : const ActionIconThemeData(),
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: globalState.animationEnabled,
+                        builder: (_, enabled, _) {
+                          return TickerMode(
+                            enabled: enabled,
+                            child: _buildApp(
+                              WallpaperHost(
+                                child: AppSidebarContainer(
+                                  child: _buildPlatformApp(child!),
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   );
                 },

@@ -6,7 +6,7 @@ import 'package:gobox/models/models.dart';
 import 'package:gobox/providers/providers.dart';
 import 'package:gobox/state.dart';
 import 'package:gobox/views/profiles/managed_options.dart';
-import 'package:gobox/views/profiles/scripts.dart'
+import 'package:gobox/views/profiles/script_options.dart'
     show processScriptOptions, showScriptCustomOptions;
 import 'package:gobox/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
@@ -583,7 +583,7 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
         ? null
         : processScriptOptions(customData, custom).options;
     String labelOf(String id) => id == managedScriptId
-        ? appLocalizations.builtInManagedMode
+        ? appLocalizations.managedMode
         : scriptProps.findScript(id)?.label ?? id;
     final defaults = _defaults;
     final enabled = defaults?.entries

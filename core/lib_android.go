@@ -119,6 +119,7 @@ func handleStopTun() {
 		handler.close()
 	}
 	toolbox.FlushTrafficStats()
+	flushDelayStore(true)
 	cachefile.FlushPendingFakeIP()
 }
 
@@ -226,7 +227,11 @@ func handleUpdateDns(value string) {
 			_ = recover()
 		}()
 		log.Infoln("[DNS] updateDns %s", value)
-		dns.UpdateSystemDNS(strings.Split(value, ","))
+		var addrs []string
+		if value != "" {
+			addrs = strings.Split(value, ",")
+		}
+		dns.UpdateSystemDNS(addrs)
 		resolver.ResetConnection()
 	}()
 }
@@ -354,6 +359,14 @@ func updateDns(s *C.char) {
 	handleUpdateDns(dnsList)
 }
 
+//export updateNetworkKey
+func updateNetworkKey(s *C.char) {
+	defer func() {
+		_ = recover()
+	}()
+	setNetworkKey(C.GoString(s))
+}
+
 //export networkChanged
 func networkChanged() {
 	defer func() {
@@ -363,7 +376,11 @@ func networkChanged() {
 }
 
 func handleNetworkChanged() {
-	if !isInit || !state.CurrentState.VpnProps.QuickResponse {
+	if !isInit {
+		return
+	}
+	markDelayGrace()
+	if !state.CurrentState.VpnProps.QuickResponse {
 		return
 	}
 	log.Infoln("[APP] Network changed, resetting connections and probing auto groups")
