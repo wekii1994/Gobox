@@ -1,4 +1,27 @@
-## 🚀 Gobox v1.20.5-5 更新说明
+## 🚀 Gobox v1.20.5-6 更新说明
+
+本版本基于 `v1.20.5-5` 完成一轮全链路健壮性审查与修复，重点消除 Go 核心探测/故障转移竞态、Dart 更新校验与版本比较边界问题，以及 CI 签名验证脚本缺陷：
+
+### 🛠️ 核心修复
+1. **Go 内核与故障转移健壮性**
+   - 修复嵌套 `URLTest` 在智能快照刷新后仍读到旧 `fastSingle` 缓存的问题（`OnHealthCheckCompleted` 后补调 `resetPick()`）。
+   - 修复 `expectedStatus` 状态码不匹配污染全局节点健康状态的问题（引入局部 `statusMismatch` / `probeDelay`，仍对外返回错误），并修复 `ctx` 取消竞态下返回 `(t, nil)` 的漏洞。
+   - 为 `Selector` / `Fallback` 的 `selected` 补齐 `selectedMu sync.RWMutex` 读写锁保护；新增 `Fallback.peekNow()` 避免测活前或取消时清空固定节点。
+   - 修复 `max-failed-times > 16` 时软故障转移永久失效的问题，补充 `%s` 拼接后的 `"context canceled"` 过滤，并修正触发日志打印实际失败次数。
+   - `handleSuspend(0)` 将 `coreSuspended.Store(false)` 下移至恢复逻辑完成后；`handleShutdown()` 停止 `smartPick` / `smartNetwork` 定时器。
+   - `testSmartGroups()` 纳入 `networkProbeInFlight`、`WithProbeRound` 缓存与取消控制，挂起切网时清空过期智能快照；`beginResetNetwork` 与 `probeProvidersFallback` 增加整轮超时（75s / 30s）；重试仅针对失败的 `primaryGroups`，存在 `secondaryGroups` 时不再提前取消重测。
+   - `patch.go` 严格校验数值标量（支持 `json.Number`、拒绝小数截断与溢出）并保留显式 `tolerance: 0`；`handleResetFailoverStats()` 落盘失败时回滚内存快照；闲置组节点真死亡时仍关闭滞留连接；`scheduleGroupRecheck()` 改用 `isGroupNotificationPushEnabled()`。
+2. **Dart、生成文件与 CI**
+   - `AppUpdater` 下载复用已缓存安装包前校验 sha256、`_fetchChecksum` 支持取消、`parseChecksum` 校验 64 位 hex。
+   - 修复版本号比较仅剥离前导 `v`、数字后缀改用 `BigInt` 且 `1.20.1-0 < 1.20.1`。
+   - `FailoverStatsPage` 补 `context.mounted` 校验、加载中禁用操作按钮、策略组徽章防溢出；对齐 `config.g.dart` 中 `disclaimerAccepted` 默认值。
+   - 修复 `.github/workflows/build.yaml` 自定义 `KEYSTORE` 分支下 `keytool` 验证逻辑，以及 `flutter clean` 执行目录。
+
+---
+
+## 📜 历史版本
+
+### 🚀 Gobox v1.20.5-5 更新说明
 
 本版本将 Android 通知栏相关代码完整回退并对齐上游 Bettbox `v1.20.5` 原版实现，降低维护复杂度并减少后续同步上游时的冲突：
 
@@ -8,10 +31,6 @@
    - 恢复上游原版 `GoboxVpnService`、`GoboxService`、`VpnPlugin`、`ServicePlugin`、`ColdStart` 及 Dart 侧 `Service` / `runtime` / `vpn_manager` / `global_tasks` / `other_setting` 通知逻辑（开启网速显示时展示当前配置名与实时网速，关闭时恢复为“已连接 / 服务运行中”）。
 2. **保留包名与非通知栏专属修复**
    - 完整保留 `com.wekii.gobox` 包名、应用标识、`SuspendModule` 的 Android 13+ `RECEIVER_NOT_EXPORTED` 标志，以及其余所有 Gobox 专属功能。
-
----
-
-## 📜 历史版本
 
 ### 🚀 Gobox v1.20.5-4 更新说明
 
