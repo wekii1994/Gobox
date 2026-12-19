@@ -1,12 +1,12 @@
 package main
 
 import (
-	"context"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/adapter"
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
 )
@@ -40,11 +40,11 @@ func setNetworkKey(key string) {
 	if key != "" {
 		s.key = key
 	}
-	if changed && !isCoreSuspended() {
+	if changed {
 		s.changed.Store(time.Now().UnixNano())
-		scheduleSmartNetworkTestLocked()
-	} else if changed {
-		s.changed.Store(time.Now().UnixNano())
+		if !isCoreSuspended() {
+			scheduleSmartNetworkTestLocked()
+		}
 	}
 	network := ""
 	if s.enabled {
@@ -55,8 +55,12 @@ func setNetworkKey(key string) {
 	if changed {
 		markDelayGrace()
 	}
-	if reload && !isCoreSuspended() {
-		reloadSmartPick()
+	if reload {
+		if isCoreSuspended() {
+			invalidateSmartPick()
+		} else {
+			reloadSmartPick()
+		}
 	}
 }
 
@@ -150,6 +154,18 @@ func testSmartGroups() {
 	if len(groups) == 0 {
 		return
 	}
-	probeGroupsConcurrently(context.Background(), groups)
-	resetSmartPicks(nil)
+	ctx, cancel, seq := beginSmartNetworkProbe()
+	if ctx == nil {
+		return
+	}
+	round := networkProbeRound.Add(1)
+	probeCtx := outboundgroup.WithProbeRound(ctx, round)
+	defer func() {
+		finishSmartNetworkProbe(seq, cancel)
+		outboundgroup.CleanupProbeRound(round)
+	}()
+	probeGroupsConcurrently(probeCtx, groups)
+	if probeCtx.Err() == nil && !isCoreSuspended() && isProxyRunning() {
+		resetSmartPicks(nil)
+	}
 }

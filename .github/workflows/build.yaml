@@ -50,10 +50,18 @@ jobs:
           NEED_GEN=false
           if [ -n "${{ secrets.KEYSTORE }}" ]; then
             echo "Using custom secrets.KEYSTORE..."
+            if [ -z "${{ secrets.KEY_ALIAS }}" ] || [ -z "${{ secrets.STORE_PASSWORD }}" ] || [ -z "${{ secrets.KEY_PASSWORD }}" ]; then
+              echo "Error: KEY_ALIAS, STORE_PASSWORD, and KEY_PASSWORD secrets must be set when KEYSTORE is provided."
+              exit 1
+            fi
             echo "${{ secrets.KEYSTORE }}" | base64 --decode > android/app/keystore.jks
-            echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> android/local.properties
-            echo "storePassword=${{ secrets.STORE_PASSWORD }}" >> android/local.properties
-            echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> android/local.properties
+            {
+              printf 'keyAlias=%s\n' "${{ secrets.KEY_ALIAS }}"
+              printf 'storePassword=%s\n' "${{ secrets.STORE_PASSWORD }}"
+              printf 'keyPassword=%s\n' "${{ secrets.KEY_PASSWORD }}"
+            } >> android/local.properties
+            echo "Verifying custom keystore:"
+            keytool -list -keystore android/app/keystore.jks -alias "${{ secrets.KEY_ALIAS }}" -storepass "${{ secrets.STORE_PASSWORD }}" >/dev/null
           else
             if [ -f "android/app/keystore.jks" ]; then
               if ! keytool -list -keystore android/app/keystore.jks -alias gobox -storepass android >/dev/null 2>&1; then
@@ -89,10 +97,10 @@ jobs:
             echo "keyAlias=gobox" >> android/local.properties
             echo "storePassword=android" >> android/local.properties
             echo "keyPassword=android" >> android/local.properties
+
+            echo "Verifying keystore:"
+            keytool -list -v -keystore android/app/keystore.jks -alias gobox -storepass android
           fi
-          
-          echo "Verifying keystore:"
-          keytool -list -v -keystore android/app/keystore.jks -alias gobox -storepass android
 
       - name: Setup Maven Mirror (Android)
         shell: bash
@@ -194,10 +202,8 @@ jobs:
         shell: bash
         run: rm -f ~/.pub-cache/credentials.json 2>/dev/null || true
 
-      - name: Clean Gradle (Android)
-        run: |
-          cd android
-          flutter clean
+      - name: Clean Flutter Build
+        run: flutter clean
 
       - name: Build Gobox (Android arm64-v8a)
         shell: bash

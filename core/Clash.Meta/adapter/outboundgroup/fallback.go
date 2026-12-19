@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/metacubex/mihomo/common/callback"
@@ -20,11 +21,17 @@ type Fallback struct {
 	disableUDP     bool
 	testUrl        string
 	selected       string
+	selectedMu     sync.RWMutex
 	expectedStatus string
 }
 
 func (f *Fallback) Now() string {
-	proxy := f.findAliveProxy(false)
+	proxy := f.findAliveProxy(false, true)
+	return proxy.Name()
+}
+
+func (f *Fallback) peekNow() string {
+	proxy := f.findAliveProxy(false, false)
 	return proxy.Name()
 }
 
@@ -38,7 +45,7 @@ func (f *Fallback) DialContext(ctx context.Context, metadata *C.Metadata) (C.Con
 	if !isLatencyProbe {
 		f.markTrafficUsed(ctx)
 	}
-	proxy := f.findAliveProxy(true)
+	proxy := f.findAliveProxy(true, true)
 	c, err := proxy.DialContext(ctx, metadata)
 	if err == nil {
 		c.AppendToChains(f)
@@ -70,7 +77,7 @@ func (f *Fallback) ListenPacketContext(ctx context.Context, metadata *C.Metadata
 	if !C.IsLatencyTestContext(ctx) {
 		f.markTrafficUsed(ctx)
 	}
-	proxy := f.findAliveProxy(true)
+	proxy := f.findAliveProxy(true, true)
 	pc, err := proxy.ListenPacketContext(ctx, metadata)
 	if err == nil {
 		pc.AppendToChains(f)
@@ -85,13 +92,13 @@ func (f *Fallback) SupportUDP() bool {
 		return false
 	}
 
-	proxy := f.findAliveProxy(false)
+	proxy := f.findAliveProxy(false, true)
 	return proxy.SupportUDP()
 }
 
 // IsL3Protocol implements C.ProxyAdapter
 func (f *Fallback) IsL3Protocol(metadata *C.Metadata) bool {
-	return f.findAliveProxy(false).IsL3Protocol(metadata)
+	return f.findAliveProxy(false, true).IsL3Protocol(metadata)
 }
 
 // MarshalJSON implements C.ProxyAdapter
@@ -100,13 +107,17 @@ func (f *Fallback) MarshalJSON() ([]byte, error) {
 	for _, proxy := range f.GetProxies(false) {
 		all = append(all, proxy.Name())
 	}
+	nowName := f.Now()
+	f.selectedMu.RLock()
+	selected := f.selected
+	f.selectedMu.RUnlock()
 	return json.Marshal(map[string]any{
 		"type":           f.Type().String(),
-		"now":            f.Now(),
+		"now":            nowName,
 		"all":            all,
 		"testUrl":        f.testUrl,
 		"expectedStatus": f.expectedStatus,
-		"fixed":          f.selected,
+		"fixed":          selected,
 		"hidden":         f.Hidden(),
 		"icon":           f.Icon(),
 		"emptyFallback":  f.EmptyFallback().Name(),
@@ -115,29 +126,36 @@ func (f *Fallback) MarshalJSON() ([]byte, error) {
 
 // Unwrap implements C.ProxyAdapter
 func (f *Fallback) Unwrap(metadata *C.Metadata, touch bool) C.Proxy {
-	proxy := f.findAliveProxy(touch)
+	proxy := f.findAliveProxy(touch, true)
 	return proxy
 }
 
-func (f *Fallback) findAliveProxy(touch bool) C.Proxy {
+func (f *Fallback) findAliveProxy(touch bool, clearDeadSelected bool) C.Proxy {
 	proxies := f.GetProxies(touch)
+	f.selectedMu.RLock()
+	selected := f.selected
+	f.selectedMu.RUnlock()
 	for _, proxy := range proxies {
-		if len(f.selected) == 0 {
+		if len(selected) == 0 {
 			if proxy.AliveForTestUrl(f.testUrl) {
 				return proxy
 			}
 		} else {
-			if proxy.Name() == f.selected {
+			if proxy.Name() == selected {
 				if proxy.AliveForTestUrl(f.testUrl) {
 					return proxy
-				} else {
-					f.selected = ""
+				} else if clearDeadSelected {
+					f.selectedMu.Lock()
+					if f.selected == selected {
+						f.selected = ""
+					}
+					f.selectedMu.Unlock()
 				}
 			}
 		}
 	}
 
-	if f.selected != "" {
+	if selected != "" {
 		if proxy := firstAliveProxy(proxies, f.testUrl); proxy != nil {
 			return proxy
 		}
@@ -159,7 +177,9 @@ func (f *Fallback) Set(name string) error {
 		return errors.New("proxy not exist")
 	}
 
+	f.selectedMu.Lock()
 	f.selected = name
+	f.selectedMu.Unlock()
 	if !p.AliveForTestUrl(f.testUrl) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(5000))
 		defer cancel()
@@ -171,7 +191,9 @@ func (f *Fallback) Set(name string) error {
 }
 
 func (f *Fallback) ForceSet(name string) {
+	f.selectedMu.Lock()
 	f.selected = name
+	f.selectedMu.Unlock()
 }
 
 func (f *Fallback) Providers() []P.ProxyProvider {

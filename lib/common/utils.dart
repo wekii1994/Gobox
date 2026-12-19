@@ -335,8 +335,11 @@ class Utils {
   static int _versionSuffixRank(String suffix) {
     if (suffix.isEmpty) return 1;
     // Pure positive integer suffix represents post-upstream revision (e.g. 1.20.1-1 > 1.20.1).
-    if (_digitsOnlyRegExp.hasMatch(suffix) && int.tryParse(suffix) != null) {
-      return 2;
+    if (_digitsOnlyRegExp.hasMatch(suffix)) {
+      final revision = BigInt.tryParse(suffix);
+      if (revision != null && revision > BigInt.zero) {
+        return 2;
+      }
     }
     // Alphanumeric suffix represents pre-release (e.g. 1.20.1-pre1 < 1.20.1).
     return 0;
@@ -348,7 +351,7 @@ class Utils {
     final rank2 = _versionSuffixRank(suffix2);
     if (rank1 != rank2) return rank1.compareTo(rank2);
     if (rank1 == 2) {
-      return int.parse(suffix1).compareTo(int.parse(suffix2));
+      return BigInt.parse(suffix1).compareTo(BigInt.parse(suffix2));
     }
     final tokens1 =
         _versionTokenRegExp.allMatches(suffix1).map((m) => m.group(0)!).toList();

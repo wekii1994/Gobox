@@ -1428,3 +1428,82 @@ func TestTrafficActivityPreservedAcrossSharedSelectorsAndDirectRules(t *testing.
 	require.NoError(t, regionSel.Set("manual-leaf"))
 	require.True(t, jpAuto.LastTrafficAt().IsZero(), "deselecting Japan itself must clear all paths through Japan")
 }
+
+func TestMaxFailedTimesAboveDefaultCap(t *testing.T) {
+	gb := NewGroupBase(GroupBaseOption{
+		Name:           "high-threshold",
+		Type:           C.URLTest,
+		TestTimeout:    5000,
+		MaxFailedTimes: 20,
+	})
+
+	triggered := make(chan struct{}, 1)
+	mockHealthCheck := func() {
+		select {
+		case triggered <- struct{}{}:
+		default:
+		}
+	}
+
+	timeoutErr := errors.New("dial tcp: i/o timeout")
+	for i := 0; i < 19; i++ {
+		gb.onDialFailed(C.Shadowsocks, &C.Metadata{Host: fmt.Sprintf("h%d.example.com", i)}, timeoutErr, mockHealthCheck)
+	}
+	select {
+	case <-triggered:
+		t.Fatal("should not trigger before reaching max-failed-times=20")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	gb.onDialFailed(C.Shadowsocks, &C.Metadata{Host: "h19.example.com"}, timeoutErr, mockHealthCheck)
+	select {
+	case <-triggered:
+	case <-time.After(time.Second):
+		t.Fatal("expected fast health check to trigger at max-failed-times=20")
+	}
+}
+
+func TestOnDialFailedIgnoresStringifiedContextCanceled(t *testing.T) {
+	gb := NewGroupBase(GroupBaseOption{
+		Name:           "canceled-string",
+		Type:           C.URLTest,
+		TestTimeout:    5000,
+		MaxFailedTimes: 1,
+	})
+
+	var triggered atomic.Int32
+	gb.onDialFailed(C.Vless, &C.Metadata{Host: "example.com"}, errors.New("example.com connect error: Context Canceled"), func() {
+		triggered.Add(1)
+	})
+	time.Sleep(50 * time.Millisecond)
+	require.Zero(t, triggered.Load())
+	gb.failedTestMux.Lock()
+	require.Empty(t, gb.failedTargets)
+	gb.failedTestMux.Unlock()
+}
+
+func TestFallbackPeekNowDoesNotClearSelected(t *testing.T) {
+	n1 := &urlTestMockProxy{name: "node1"}
+	n2 := &urlTestMockProxy{name: "node2"}
+	n1.alive.Store(false)
+	n2.alive.Store(true)
+
+	fb, err := NewFallback(
+		GroupCommonOption{Name: "fb-peek", URL: "http://example.test", TestTimeout: 300},
+		FallbackOption{},
+		n1,
+		[]P.ProxyProvider{&concurrencyMockProvider{proxies: []C.Proxy{n1, n2}}},
+	)
+	require.NoError(t, err)
+
+	fb.ForceSet("node1")
+	require.Equal(t, "node2", fb.peekNow())
+	fb.selectedMu.RLock()
+	require.Equal(t, "node1", fb.selected)
+	fb.selectedMu.RUnlock()
+
+	require.Equal(t, "node2", fb.Now())
+	fb.selectedMu.RLock()
+	require.Empty(t, fb.selected)
+	fb.selectedMu.RUnlock()
+}

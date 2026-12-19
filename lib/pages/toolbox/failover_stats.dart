@@ -16,14 +16,14 @@ String _formatDateTime(DateTime dt) =>
 class FailoverStatsPage extends ConsumerWidget {
   const FailoverStatsPage({super.key});
 
-  Future<void> _clear(WidgetRef ref) async {
+  Future<void> _clear(BuildContext context, WidgetRef ref) async {
     final confirmed = await globalState.showMessage(
       title: appLocalizations.failoverStatsClearTitle,
       message: TextSpan(
         text: appLocalizations.failoverStatsClearConfirm,
       ),
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted) {
       await ref.read(failoverStatsProvider.notifier).reset();
     }
   }
@@ -43,12 +43,14 @@ class FailoverStatsPage extends ConsumerWidget {
         IconButton(
           tooltip: appLocalizations.failoverStatsRefresh,
           icon: const Icon(Icons.refresh_rounded),
-          onPressed: () => ref.read(failoverStatsProvider.notifier).refresh(),
+          onPressed: isLoading
+              ? null
+              : () => ref.read(failoverStatsProvider.notifier).refresh(),
         ),
         IconButton(
           tooltip: appLocalizations.failoverStatsClear,
           icon: const Icon(Icons.delete_sweep_rounded),
-          onPressed: () => _clear(ref),
+          onPressed: isLoading ? null : () => _clear(context, ref),
         ),
       ],
       body: ToolPageBody(
@@ -166,23 +168,30 @@ class _FailoverRecordCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  record.group.isEmpty ? 'ProxyGroup' : record.group,
-                  style: context.textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w600,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    record.group.isEmpty ? 'ProxyGroup' : record.group,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 timeStr,
                 style: context.textTheme.bodySmall?.copyWith(

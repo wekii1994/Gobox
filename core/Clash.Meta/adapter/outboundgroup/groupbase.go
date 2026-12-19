@@ -728,7 +728,7 @@ func (gb *GroupBase) onDialFailed(adapterType C.AdapterType, metadata *C.Metadat
 	}
 
 	// Filter out client-side cancellation; dial deadlines/timeouts represent genuine node stalls
-	if errors.Is(err, context.Canceled) {
+	if err == nil || errors.Is(err, context.Canceled) || strings.Contains(strings.ToLower(err.Error()), "context canceled") {
 		return
 	}
 
@@ -779,7 +779,11 @@ func (gb *GroupBase) onDialFailed(adapterType C.AdapterType, metadata *C.Metadat
 		copy(gb.failedTargets[existingIdx:], gb.failedTargets[existingIdx+1:])
 		gb.failedTargets[len(gb.failedTargets)-1] = target
 	} else {
-		if len(gb.failedTargets) < maxFailedTargetsCap {
+		capLimit := maxFailedTargetsCap
+		if gb.maxFailedTimes > capLimit {
+			capLimit = gb.maxFailedTimes
+		}
+		if len(gb.failedTargets) < capLimit {
 			gb.failedTargets = append(gb.failedTargets, failedTarget{host: host, at: now})
 		} else {
 			// Find and evict the oldest entry
@@ -801,12 +805,13 @@ func (gb *GroupBase) onDialFailed(adapterType C.AdapterType, metadata *C.Metadat
 			return
 		}
 		gb.lastTriggerTime = now
+		failCount := len(gb.failedTargets)
 		for i := range gb.failedTargets {
 			gb.failedTargets[i] = failedTarget{}
 		}
 		gb.failedTargets = gb.failedTargets[:0]
 
-		log.Warnln("ProxyGroup: %s triggered fast health check (hardFail=%v, failures=%d, consecutiveAllFailures=%d, cooldown=%v)", gb.Name(), isHardFail, gb.maxFailedTimes, gb.consecutiveAllFailures, cooldown)
+		log.Warnln("ProxyGroup: %s triggered fast health check (hardFail=%v, failures=%d, consecutiveAllFailures=%d, cooldown=%v)", gb.Name(), isHardFail, failCount, gb.consecutiveAllFailures, cooldown)
 		go fn()
 	}
 }

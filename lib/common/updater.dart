@@ -13,6 +13,7 @@ import 'package:path/path.dart' hide windows;
 class AppUpdater {
   static const _assetSuffix = String.fromEnvironment('APP_ASSET_SUFFIX');
   static const _checksumsName = 'sha256sums.txt';
+  static final _sha256RegExp = RegExp(r'^[0-9a-fA-F]{64}$');
   static const _linuxInstallDir = '/usr/share/${AppIdentity.productName}';
   static const _macInstallScript = '''
 while kill -0 "\$1" 2>/dev/null; do sleep 0.2; done
@@ -108,10 +109,14 @@ open "\$3"
     final dir = await _dir;
     await dir.create(recursive: true);
     await clear(keep: name);
+    final expected = await _fetchChecksum(tagName, name, cancelToken);
     final target = File(join(dir.path, name));
-    if (target.existsSync()) return target;
+    if (target.existsSync()) {
+      final cachedHash = await _sha256OfFile(target.path);
+      if (cachedHash == expected) return target;
+      await target.delete();
+    }
 
-    final expected = await _fetchChecksum(tagName, name);
     final part = File('${target.path}.part');
     final offset = part.existsSync() ? part.lengthSync() : 0;
     final response = await _dio.get<ResponseBody>(
@@ -145,10 +150,7 @@ open "\$3"
       }
     }
 
-    final path = part.path;
-    final actual = await Isolate.run(
-      () async => (await sha256.bind(File(path).openRead()).first).toString(),
-    );
+    final actual = await _sha256OfFile(part.path);
     if (actual != expected) {
       await part.delete();
       throw 'Update checksum mismatch: $name';
@@ -156,9 +158,18 @@ open "\$3"
     return part.rename(target.path);
   }
 
-  Future<String> _fetchChecksum(String tagName, String name) async {
+  static Future<String> _sha256OfFile(String path) => Isolate.run(
+    () async => (await sha256.bind(File(path).openRead()).first).toString(),
+  );
+
+  Future<String> _fetchChecksum(
+    String tagName,
+    String name,
+    CancelToken cancelToken,
+  ) async {
     final response = await _dio.get<String>(
       _url(tagName, _checksumsName),
+      cancelToken: cancelToken,
       options: Options(responseType: ResponseType.plain),
     );
     final checksum = parseChecksum(response.data ?? '', name);
@@ -170,11 +181,13 @@ open "\$3"
     for (final line in content.split('\n')) {
       final parts = line.trim().split(RegExp(r'\s+'));
       if (parts.length < 2) continue;
+      final digest = parts.first;
+      if (!_sha256RegExp.hasMatch(digest)) continue;
       var file = parts.last.startsWith('*')
           ? parts.last.substring(1)
           : parts.last;
       file = file.replaceFirst(RegExp(r'^\./'), '');
-      if (file == name || basename(file) == name) return parts.first.toLowerCase();
+      if (file == name || basename(file) == name) return digest.toLowerCase();
     }
     return null;
   }

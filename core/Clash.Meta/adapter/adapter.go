@@ -164,9 +164,15 @@ func (p *Proxy) MarshalJSON() ([]byte, error) {
 // implements C.Proxy
 func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.IntRanges[uint16]) (t uint16, err error) {
 	var satisfied bool
+	var statusMismatch bool
+	var probeDelay uint16
 
 	defer func() {
 		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				t = 0
+				err = ctx.Err()
+			}
 			return
 		}
 
@@ -178,10 +184,14 @@ func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.In
 			UrlTestHook(url, p.Name(), delay)
 		}
 
-		alive := err == nil
+		alive := err == nil || statusMismatch
 		record := C.DelayHistory{Time: time.Now()}
 		if alive {
-			record.Delay = t
+			if statusMismatch {
+				record.Delay = probeDelay
+			} else {
+				record.Delay = t
+			}
 		}
 
 		p.alive.Store(alive)
@@ -284,16 +294,18 @@ func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.In
 		}
 	}
 
-	satisfied = resp != nil && (expectedStatus == nil || expectedStatus.Check(uint16(resp.StatusCode)))
-	if !satisfied {
-		return 0, fmt.Errorf("delay test response does not match expected status")
-	}
-	t = uint16(time.Since(start) / time.Millisecond)
-	if t == 0 {
+	probeDelay = uint16(time.Since(start) / time.Millisecond)
+	if probeDelay == 0 {
 		// a zero delay means a failed test to callers, so report a test
 		// that completed in under a millisecond as 1 ms
-		t = 1
+		probeDelay = 1
 	}
+	satisfied = resp != nil && (expectedStatus == nil || expectedStatus.Check(uint16(resp.StatusCode)))
+	if !satisfied {
+		statusMismatch = true
+		return 0, fmt.Errorf("delay test response does not match expected status")
+	}
+	t = probeDelay
 	return
 }
 

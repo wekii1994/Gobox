@@ -347,6 +347,10 @@ func handleResetFailoverStats() (*FailoverStats, error) {
 		return nil, err
 	}
 
+	prevStats := copyStatsLocked()
+	prevPending := pendingTask
+	prevHasPending := hasPendingTask
+
 	failoverStats = FailoverStats{
 		Total:   0,
 		Today:   0,
@@ -355,15 +359,23 @@ func handleResetFailoverStats() (*FailoverStats, error) {
 	}
 
 	stateSeq++
+	resetSeq := stateSeq
 	task := pendingSaveTask{
 		homeDir: failoverHomeDir,
-		seq:     stateSeq,
+		seq:     resetSeq,
 		stats:   copyStatsLocked(),
 	}
 	hasPendingTask = false
 	failoverMu.Unlock()
 
 	if err := commitSaveTask(task); err != nil {
+		failoverMu.Lock()
+		if stateSeq == resetSeq && failoverHomeDir == task.homeDir {
+			failoverStats = prevStats
+			pendingTask = prevPending
+			hasPendingTask = prevHasPending
+		}
+		failoverMu.Unlock()
 		return nil, err
 	}
 

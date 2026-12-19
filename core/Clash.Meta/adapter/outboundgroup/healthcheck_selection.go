@@ -16,6 +16,17 @@ type nowProvider interface {
 	Now() string
 }
 
+type nonMutatingNowProvider interface {
+	peekNow() string
+}
+
+func currentNow(now nowProvider) string {
+	if p, ok := now.(nonMutatingNowProvider); ok {
+		return p.peekNow()
+	}
+	return now.Now()
+}
+
 func (gb *GroupBase) runHealthCheckContext(
 	ctx context.Context,
 	group C.ProxyAdapter,
@@ -29,7 +40,7 @@ func (gb *GroupBase) runHealthCheckContext(
 	}
 	defer gb.probing.Store(false)
 
-	before := now.Now()
+	before := currentNow(now)
 	expected, err := utils.NewUnsignedRanges[uint16](expectedStatus)
 	if err != nil {
 		return nil, err
@@ -55,6 +66,9 @@ func (gb *GroupBase) runHealthCheckContext(
 			gb.UpdateConsecutiveFailures(false)
 			if syncSmart && OnHealthCheckCompleted != nil {
 				OnHealthCheckCompleted(gb.Name())
+				if resetPick != nil {
+					resetPick()
+				}
 			}
 			after := now.Now()
 			gb.notifyHealthCheckSelection(group, testURL, before, after, result)
@@ -73,6 +87,9 @@ func (gb *GroupBase) runHealthCheckContext(
 	if len(result) > 0 {
 		if syncSmart && OnHealthCheckCompleted != nil {
 			OnHealthCheckCompleted(gb.Name())
+			if resetPick != nil {
+				resetPick()
+			}
 		}
 		after := now.Now()
 		gb.notifyHealthCheckSelection(group, testURL, before, after, result)

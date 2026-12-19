@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 
 	C "github.com/metacubex/mihomo/constant"
 	P "github.com/metacubex/mihomo/constant/provider"
@@ -17,6 +18,7 @@ type Selector struct {
 	*GroupBase
 	disableUDP bool
 	selected   string
+	selectedMu sync.RWMutex
 	testUrl    string
 }
 
@@ -128,7 +130,9 @@ func resetDeselectedChainTraffic(proxy C.Proxy, source *Selector) {
 
 func (s *Selector) switchSelection(name string) {
 	prev := s.selectedProxy(false)
+	s.selectedMu.Lock()
 	s.selected = name
+	s.selectedMu.Unlock()
 	if prev != nil && prev.Name() != name {
 		resetDeselectedChainTraffic(prev, s)
 	}
@@ -156,8 +160,11 @@ func (s *Selector) Unwrap(metadata *C.Metadata, touch bool) C.Proxy {
 
 func (s *Selector) selectedProxy(touch bool) C.Proxy {
 	proxies := s.GetProxies(touch)
+	s.selectedMu.RLock()
+	selected := s.selected
+	s.selectedMu.RUnlock()
 	for _, proxy := range proxies {
-		if proxy.Name() == s.selected {
+		if proxy.Name() == selected {
 			return proxy
 		}
 	}

@@ -24,6 +24,8 @@ const (
 	networkRetryBackoff     = 1200 * time.Millisecond
 	primaryProbeConcurrency = 3
 	probeBusyRetryDelay     = 50 * time.Millisecond
+	resetNetworkMaxDuration = 75 * time.Second
+	fallbackProbeMaxBudget  = 30 * time.Second
 )
 
 var (
@@ -31,6 +33,8 @@ var (
 	resetNetworkCancel    context.CancelFunc
 	resetNetworkActive    bool
 	resetNetworkSuspended bool
+	smartProbeCancel      context.CancelFunc
+	smartProbeSeq         uint64
 	networkProbeRound     atomic.Uint64
 	networkProbeInFlight  atomic.Int32
 )
@@ -264,12 +268,19 @@ func probeGroupsConcurrently(ctx context.Context, groups []*adapter.Proxy) bool 
 	if len(groups) == 0 {
 		return false
 	}
+	return len(probeGroupsCollectFailed(ctx, groups)) == 0
+}
+
+func probeGroupsCollectFailed(ctx context.Context, groups []*adapter.Proxy) []*adapter.Proxy {
+	if len(groups) == 0 {
+		return nil
+	}
 	totalCandidates := 0
 	for _, g := range groups {
 		totalCandidates += getGroupCandidateCount(g)
 	}
 
-	var completedGroups atomic.Int32
+	succeeded := make([]bool, len(groups))
 
 	_ = runBoundedProbes(ctx, len(groups), primaryProbeConcurrency,
 		func(probeCtx context.Context, index int) bool {
@@ -291,13 +302,19 @@ func probeGroupsConcurrently(ctx context.Context, groups []*adapter.Proxy) bool 
 			defer cancel()
 			results, err := healthCheckWhenAvailable(testCtx, checker)
 			if err == nil && testCtx.Err() == nil && len(results) > 0 {
-				completedGroups.Add(1)
+				succeeded[index] = true
 				return true
 			}
 			return false
 		})
 
-	return int(completedGroups.Load()) == len(groups)
+	var failed []*adapter.Proxy
+	for i, g := range groups {
+		if !succeeded[i] {
+			failed = append(failed, g)
+		}
+	}
+	return failed
 }
 
 func waitOrCancel(ctx context.Context, d time.Duration) bool {
@@ -322,6 +339,36 @@ func cancelResetNetworkLocked() {
 		resetNetworkCancel()
 		resetNetworkCancel = nil
 	}
+	if smartProbeCancel != nil {
+		smartProbeCancel()
+		smartProbeCancel = nil
+	}
+}
+
+func beginSmartNetworkProbe() (context.Context, context.CancelFunc, uint64) {
+	resetNetworkMu.Lock()
+	defer resetNetworkMu.Unlock()
+	if resetNetworkSuspended || networkProbeInFlight.Load() > 0 {
+		return nil, nil, 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), resetNetworkMaxDuration)
+	smartProbeSeq++
+	seq := smartProbeSeq
+	smartProbeCancel = cancel
+	networkProbeInFlight.Add(1)
+	return ctx, cancel, seq
+}
+
+func finishSmartNetworkProbe(seq uint64, cancel context.CancelFunc) {
+	if cancel != nil {
+		cancel()
+	}
+	resetNetworkMu.Lock()
+	if smartProbeSeq == seq {
+		smartProbeCancel = nil
+	}
+	resetNetworkMu.Unlock()
+	networkProbeInFlight.Add(-1)
 }
 
 // A stopped session cannot be restarted by a delayed network-change callback.
@@ -350,7 +397,7 @@ func beginResetNetwork(reset func()) (context.Context, context.CancelFunc) {
 		return nil, nil
 	}
 	cancelResetNetworkLocked()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), resetNetworkMaxDuration)
 	resetNetworkCancel = cancel
 	// Keep synchronous cleanup inside the lifecycle boundary. Otherwise a reset
 	// accepted just before stop could close a newly started session's sockets.
@@ -419,7 +466,10 @@ func probeProvidersFallback(ctx context.Context, providerMap map[string]P.ProxyP
 		}
 	}
 
-	return runBoundedProbes(ctx, len(items), primaryProbeConcurrency, func(probeCtx context.Context, idx int) bool {
+	probeCtx, probeCancel := context.WithTimeout(ctx, fallbackProbeMaxBudget)
+	defer probeCancel()
+
+	return runBoundedProbes(probeCtx, len(items), primaryProbeConcurrency, func(probeCtx context.Context, idx int) bool {
 		if probeCtx.Err() != nil {
 			return false
 		}
@@ -456,20 +506,22 @@ func handleResetNetwork() {
 			return
 		}
 
-		primaryGroups, _ := classifyAutoGroups()
+		primaryGroups, secondaryGroups := classifyAutoGroups()
 		beforeSelections := snapshotGroupSelections(primaryGroups)
 
 		if len(primaryGroups) > 0 {
-			ok := probeGroupsConcurrently(resetCtx, primaryGroups)
+			failedGroups := probeGroupsCollectFailed(resetCtx, primaryGroups)
+			ok := len(failedGroups) == 0
 			if !ok && waitOrCancel(resetCtx, networkRetryBackoff) {
 				handleFlushDnsCache()
 				retryRound := networkProbeRound.Add(1)
 				retryCtx := outboundgroup.WithProbeRound(resetCtx, retryRound)
 				defer outboundgroup.CleanupProbeRound(retryRound)
-				ok = probeGroupsConcurrently(retryCtx, primaryGroups)
+				failedGroups = probeGroupsCollectFailed(retryCtx, failedGroups)
+				ok = len(failedGroups) == 0
 			}
 			if resetCtx.Err() == nil {
-				if ok {
+				if ok && len(secondaryGroups) == 0 {
 					markSmartNetworkHandled()
 				} else if smartPickEnabled() {
 					scheduleSmartNetworkTest()

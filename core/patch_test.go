@@ -976,6 +976,30 @@ rules:
 	if got := rawCfg.ProxyGroup[3]["interval"]; got != 180 {
 		t.Errorf("override fallback interval = %v, want 180", got)
 	}
+
+	if got, ok := parseNonNegativeInt(0); !ok || got != 0 {
+		t.Errorf("parseNonNegativeInt(0) = (%v, %v), want (0, true)", got, ok)
+	}
+	if got, ok := parsePositiveInt(120.5); ok {
+		t.Errorf("parsePositiveInt(120.5) = (%v, true), want false", got)
+	}
+	if got, ok := parsePositiveInt(json.Number("240")); !ok || got != 240 {
+		t.Errorf("parsePositiveInt(json.Number(\"240\")) = (%v, %v), want (240, true)", got, ok)
+	}
+	zeroTolCfg := parsePatchProfile(t, `
+proxies:
+  - {name: Node1, type: direct}
+proxy-groups:
+  - {name: GZeroTol, type: url-test, proxies: [Node1], tolerance: 0}
+rules:
+  - MATCH,GZeroTol
+`)
+	if _, err := applyPatch(zeroTolCfg, patchParams(t, `{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := zeroTolCfg.ProxyGroup[0]["tolerance"]; got != 0 {
+		t.Errorf("GZeroTol tolerance = %v (%T), want 0", got, got)
+	}
 }
 
 func TestApplyPatchSharedRules(t *testing.T) {

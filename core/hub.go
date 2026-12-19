@@ -153,6 +153,8 @@ func handleForceGc(forceFreeOSMemory, purge bool) bool {
 
 func handleShutdown() bool {
 	setNetworkProbeSession(false)
+	stopSmartPickTimer()
+	stopSmartNetworkTimer()
 	toolbox.FlushTrafficStats()
 	toolbox.FlushKvStore()
 	closeDelayStore()
@@ -1589,8 +1591,8 @@ func handleSuspend(mode int) bool {
 		currentSuspendMode = 2
 
 	case 0:
-		coreSuspended.Store(false)
 		if currentSuspendMode == 0 {
+			coreSuspended.Store(false)
 			setNetworkProbeSuspended(false)
 			scheduleSmartPickIfNeeded()
 			return true
@@ -1623,6 +1625,7 @@ func handleSuspend(mode int) bool {
 		} else if prevMode == 2 {
 			resumeHealthChecks()
 		}
+		coreSuspended.Store(false)
 		setNetworkProbeSuspended(false)
 		scheduleSmartPickIfNeeded()
 

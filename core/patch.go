@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"path/filepath"
@@ -466,34 +467,59 @@ func combineExcludeFilter(target map[string]any, filter string) {
 	target["exclude-filter"] = filter
 }
 
-// parsePositiveInt extracts a strictly positive integer from common decoded YAML scalar types.
-func parsePositiveInt(v any) (int, bool) {
+// parseYAMLInt extracts a non-negative or strictly positive integer from common decoded YAML/JSON scalar types.
+func parseYAMLInt(v any, allowZero bool) (int, bool) {
 	const maxInt = int(^uint(0) >> 1)
+	minVal := 1
+	if allowZero {
+		minVal = 0
+	}
 	switch value := v.(type) {
 	case int:
-		return value, value > 0
+		return value, value >= minVal
 	case int64:
-		if value <= 0 || value > int64(maxInt) {
+		if value < int64(minVal) || value > int64(maxInt) {
 			return 0, false
 		}
 		return int(value), true
 	case uint64:
-		if value == 0 || value > uint64(maxInt) {
+		if value < uint64(minVal) || value > uint64(maxInt) {
 			return 0, false
 		}
 		return int(value), true
 	case float64:
-		n := int(value)
-		return n, n > 0
+		if math.IsNaN(value) || math.IsInf(value, 0) || math.Trunc(value) != value {
+			return 0, false
+		}
+		if value < float64(minVal) || value >= math.Ldexp(1, strconv.IntSize-1) {
+			return 0, false
+		}
+		return int(value), true
+	case json.Number:
+		parsed, err := value.Int64()
+		if err != nil || parsed < int64(minVal) || parsed > int64(maxInt) {
+			return 0, false
+		}
+		return int(parsed), true
 	case string:
 		parsed, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil || parsed <= 0 {
+		if err != nil || parsed < minVal {
 			return 0, false
 		}
 		return parsed, true
 	default:
 		return 0, false
 	}
+}
+
+// parsePositiveInt extracts a strictly positive integer from common decoded YAML scalar types.
+func parsePositiveInt(v any) (int, bool) {
+	return parseYAMLInt(v, false)
+}
+
+// parseNonNegativeInt extracts a non-negative integer from common decoded YAML scalar types.
+func parseNonNegativeInt(v any) (int, bool) {
+	return parseYAMLInt(v, true)
 }
 
 // defaultPositiveInt parses target[key] from common decoded YAML scalar types
@@ -619,7 +645,7 @@ func patchProxyGroups(raw *config.RawConfig, params *PatchParams) bool {
 
 		if groupType == "url-test" && params.TestTolerance != nil {
 			group["tolerance"] = *params.TestTolerance
-		} else if tolVal, ok := parsePositiveInt(group["tolerance"]); ok {
+		} else if tolVal, ok := parseNonNegativeInt(group["tolerance"]); ok {
 			group["tolerance"] = tolVal
 		} else if groupType == "url-test" {
 			group["tolerance"] = defaultTolerance

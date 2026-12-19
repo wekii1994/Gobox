@@ -281,12 +281,15 @@ func isTrafficActiveGroup(group constant.ProxyAdapter, now time.Time) bool {
 func init() {
 	outboundgroup.OnGroupNowChanged = func(group constant.ProxyAdapter, groupName, before, after string) {
 		now := time.Now()
+		isHealthyReselect := isNetworkProbing(groupName) && isGroupProxyAlive(group, before)
 		if !isTrafficActiveGroup(group, now) {
-			log.Debugln("[Failover] Ignored switch on idle/unused group %s: [%s] -> [%s]", groupName, before, after)
+			log.Debugln("[Failover] Ignored failover count on idle/unused group %s: [%s] -> [%s]", groupName, before, after)
+			if !isHealthyReselect {
+				go handleCloseGroupStaleConnections(groupName, before, now)
+			}
 			notifyGroupsChanged()
 			return
 		}
-		isHealthyReselect := isNetworkProbing(groupName) && isGroupProxyAlive(group, before)
 		if isHealthyReselect {
 			log.Debugln("[Failover] Suppressed failover count for healthy node latency reselection on group %s: [%s] -> [%s]", groupName, before, after)
 		} else {

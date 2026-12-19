@@ -1073,3 +1073,39 @@ func TestFailoverStatsIgnoresIdleGroupsAndRecordsTrafficActiveGroup(t *testing.T
 		t.Fatalf("expected expired traffic (>5m) to be treated as idle")
 	}
 }
+
+func TestResetFailoverStatsRollbackOnCommitFailure(t *testing.T) {
+	tempDir, err := os.MkdirTemp("", "reset_rollback_*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(tempDir)
+	oldHome := constant.Path.HomeDir()
+	constant.SetHomeDir(tempDir)
+	defer constant.SetHomeDir(oldHome)
+
+	if _, err := handleResetFailoverStats(); err != nil {
+		t.Fatal(err)
+	}
+	recordFailover("G1", "A", "B")
+	waitForFailoverSaveSync(t, tempDir)
+
+	statsPath := filepath.Join(tempDir, failoverStatsFile)
+	if err := os.Remove(statsPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(statsPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(statsPath, "blocker"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := handleResetFailoverStats(); err == nil {
+		t.Fatal("expected handleResetFailoverStats to fail when stats path is a non-empty directory")
+	}
+	stats := mustGetFailoverStats(t)
+	if stats.Total != 1 {
+		t.Fatalf("expected in-memory stats rollback to preserve Total=1, got %d", stats.Total)
+	}
+}

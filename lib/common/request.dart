@@ -395,7 +395,9 @@ class Request {
         if (remoteVersion.isNotEmpty) {
           final version = globalState.packageInfo.version;
           final compared = utils.compareVersions(
-            remoteVersion.replaceAll('v', ''),
+            remoteVersion.startsWith('v')
+                ? remoteVersion.substring(1)
+                : remoteVersion,
             version,
           );
           final hasUpdate =

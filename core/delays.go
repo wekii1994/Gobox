@@ -169,10 +169,7 @@ func scheduleGroupRecheck() {
 		return
 	}
 	groupRecheckTimer = time.AfterFunc(groupRecheckDelay, func() {
-		delayPushLock.Lock()
-		enabled := delayPushEnabledLocked()
-		delayPushLock.Unlock()
-		if enabled {
+		if isGroupNotificationPushEnabled() {
 			checkGroupsChanged()
 		}
 	})
