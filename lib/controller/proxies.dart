@@ -178,9 +178,6 @@ extension AppControllerProxies on AppController {
 
       if (!listEquals(currentGroups, newGroups)) {
         _ref.read(groupsProvider.notifier).value = newGroups;
-        if (system.isAndroid && globalState.isScreenOn) {
-          unawaited(syncNotificationTitleNow());
-        }
       }
       _updateGroupsRetryCount = 0;
       _updateGroupsRetryTimer?.cancel();

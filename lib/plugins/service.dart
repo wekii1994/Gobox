@@ -2,7 +2,6 @@
 import 'dart:convert';
 
 import 'package:gobox/common/system.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../clash/lib.dart';
@@ -57,19 +56,13 @@ class Service {
       methodChannel.invokeMethod<bool>('coldStartReady');
 
   Future<bool?> startVpn() async {
-    _notificationTitle = null;
-    _notificationSpeedEnabled = null;
     final options = await clashLib?.getAndroidVpnOptions();
     return await methodChannel.invokeMethod<bool>('startVpn', {
       'data': json.encode(options),
     });
   }
 
-  Future<bool?> stopVpn() async {
-    _notificationTitle = null;
-    _notificationSpeedEnabled = null;
-    return await methodChannel.invokeMethod<bool>('stopVpn');
-  }
+  Future<bool?> stopVpn() => methodChannel.invokeMethod<bool>('stopVpn');
 
 
   Future<bool> isSmartStopped() async {
@@ -86,34 +79,25 @@ class Service {
     return await methodChannel.invokeMethod<bool>('status') ?? false;
   }
 
-  String? _notificationTitle;
-  bool? _notificationSpeedEnabled;
+  String? _speedNotificationProfile;
 
-  @visibleForTesting
-  String? get notificationTitle => _notificationTitle;
+  bool needsSpeedNotificationSync(String profileName) =>
+      _speedNotificationProfile != profileName;
 
-  @visibleForTesting
-  bool? get notificationSpeedEnabled => _notificationSpeedEnabled;
-
-  @visibleForTesting
-  void setNotificationSyncCache({String? title, bool? speedEnabled}) {
-    _notificationTitle = title;
-    _notificationSpeedEnabled = speedEnabled;
+  Future<void> updateNotificationSpeed(
+    String profileName,
+    String speedInfo,
+  ) async {
+    await methodChannel.invokeMethod<void>('updateNotificationSpeed', {
+      'profileName': profileName,
+      'speedInfo': speedInfo,
+    });
+    _speedNotificationProfile = profileName;
   }
 
-  bool needsNotificationSync(String title, {required bool enableSpeed}) =>
-      _notificationTitle != title || _notificationSpeedEnabled != enableSpeed;
-
-  Future<void> syncNotification(
-    String title, {
-    required bool enableSpeed,
-  }) async {
-    await methodChannel.invokeMethod<void>('syncNotification', {
-      'title': title,
-      'enableSpeed': enableSpeed,
-    });
-    _notificationTitle = title;
-    _notificationSpeedEnabled = enableSpeed;
+  Future<void> restoreNotification() async {
+    _speedNotificationProfile = null;
+    await methodChannel.invokeMethod<void>('restoreNotification');
   }
 
   Future<bool?> setHighPriorityNotification(bool enabled) async {

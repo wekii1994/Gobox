@@ -1,15 +1,23 @@
 package com.wekii.gobox.services
 
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
+import android.os.PowerManager
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import com.wekii.gobox.ColdStart
 import com.wekii.gobox.GlobalState
+import com.wekii.gobox.R
+import com.wekii.gobox.RunState
 import com.wekii.gobox.core.Core
 import com.wekii.gobox.extensions.getIpv4RouteAddress
 import com.wekii.gobox.extensions.getIpv6RouteAddress
@@ -18,7 +26,6 @@ import com.wekii.gobox.models.AccessControlMode
 import com.wekii.gobox.models.VpnOptions
 import com.wekii.gobox.plugins.ServicePlugin
 import com.wekii.gobox.plugins.VpnPlugin
-import com.wekii.gobox.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,12 +37,61 @@ class GoboxVpnService : VpnService(), BaseServiceInterface {
             Regex("[a-zA-Z0-9*]+(-[a-zA-Z0-9*]+)*(\\.[a-zA-Z0-9*]+(-[a-zA-Z0-9*]+)*)*")
     }
 
+    @Volatile
+    private var isStopped = false
+
+    @Volatile
+    private var hasStartedForeground = false
+
+    private var unlockReceiver: BroadcastReceiver? = null
     private val fairMemoryHelper = FairMemoryHelper(TAG)
-    private val notificationHelper = ServiceNotificationHelper(this, TAG)
+
+    @Volatile
+    private var isSpeedNotificationEnabled = false
+
+    @Volatile
+    private var lastNotificationText: String? = null
+
+    @Volatile
+    private var pendingSpeedProfile: String? = null
+
+    @Volatile
+    private var pendingSpeedInfo: String? = null
 
     override fun onCreate() {
         super.onCreate()
-        notificationHelper.registerScreenStateReceiver()
+
+        unlockReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        VpnPlugin.notifyScreenStateChanged(false)
+                        VpnPlugin.updateSpeedTicker(false)
+                        return
+                    }
+                    Intent.ACTION_SCREEN_ON -> {
+                        VpnPlugin.notifyScreenStateChanged(true)
+                        VpnPlugin.updateSpeedTicker(true)
+                    }
+                }
+                if (GlobalState.currentRunState != RunState.START && !GlobalState.isSmartStopped) return
+                lastNotificationText = null
+                resetNotificationBuilder()
+                CoroutineScope(Dispatchers.Main).launch {
+                    startForeground()
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(unlockReceiver, filter)
+        }
 
         fairMemoryHelper.register(
             context = this,
@@ -130,9 +186,8 @@ class GoboxVpnService : VpnService(), BaseServiceInterface {
         if (intent?.action == "UPDATE_NOTIFICATION_SPEED") {
             val profileName = intent.getStringExtra("profileName") ?: ""
             val speedInfo = intent.getStringExtra("speedInfo") ?: ""
-            GlobalState.currentProfileName = profileName
-            GlobalState.isSpeedNotificationEnabled = true
-            if (!GlobalState.isSmartStopped && notificationHelper.hasStartedForeground) {
+            isSpeedNotificationEnabled = true
+            if (!GlobalState.isSmartStopped && hasStartedForeground) {
                 CoroutineScope(Dispatchers.Main).launch {
                     updateNotificationSpeed(profileName, speedInfo)
                 }
@@ -141,29 +196,128 @@ class GoboxVpnService : VpnService(), BaseServiceInterface {
         return START_STICKY
     }
 
-    override suspend fun restoreNotification() {
-        notificationHelper.restoreNotification()
+    internal suspend fun restoreNotification() {
+        isSpeedNotificationEnabled = false
+        pendingSpeedProfile = null
+        pendingSpeedInfo = null
+        if (hasStartedForeground) {
+            startForeground()
+        }
     }
 
     override fun stop() {
-        if (!notificationHelper.stop()) return
+        if (isStopped) return
+        isStopped = true
+        hasStartedForeground = false
+        lastNotificationText = null
+
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        }.onFailure { Log.e(TAG, "Failed to stop foreground: ${it.message}") }
+
+        runCatching {
+            getSystemService(android.app.NotificationManager::class.java)
+                ?.cancel(GlobalState.NOTIFICATION_ID)
+        }.onFailure { Log.e(TAG, "Failed to cancel notification: ${it.message}") }
+
         stopSelf()
     }
 
-    override fun resetNotificationBuilder() {
-        notificationHelper.resetNotificationBuilder()
+    @Volatile
+    private var cachedBuilder: NotificationCompat.Builder? = null
+
+    fun resetNotificationBuilder() {
+        cachedBuilder = null
     }
 
+    private suspend fun notificationBuilder(): NotificationCompat.Builder {
+        if (cachedBuilder == null) {
+            cachedBuilder = createGoboxNotificationBuilder()
+        }
+        return cachedBuilder!!
+    }
+
+    @SuppressLint("ForegroundServiceType")
     override suspend fun startForeground() {
-        notificationHelper.startForeground()
+        val isSuspended = GlobalState.isSmartStopped
+        val isHighPriority = GlobalState.isNotificationHighPriority
+        ensureNotificationChannel(isSuspended, isHighPriority)
+        val title: String
+        val content: String
+        if (isSuspended) {
+            title = getString(R.string.core_suspended)
+            content = getString(R.string.smart_auto_stop_service_running)
+        } else {
+            title = getString(R.string.core_connected)
+            content = getString(R.string.service_running)
+        }
+
+        lastNotificationText = null
+        val builder = createGoboxNotificationBuilder(isSuspended, isHighPriority)
+        val notification = builder
+            .setContentTitle(title)
+            .setContentText(content)
+            .setStyle(null)
+            .build()
+
+        val isFirstTime = !hasStartedForeground
+        if (isFirstTime) {
+            hasStartedForeground = true
+        }
+
+        val pendingProfile = pendingSpeedProfile
+        val pendingSpeed = pendingSpeedInfo
+        if (!isSuspended && GlobalState.isSpeedNotificationEnabled && pendingProfile != null && pendingSpeed != null) {
+            updateNotificationSpeed(pendingProfile, pendingSpeed)
+            return
+        }
+
+        this.startForeground(notification, useSpecialType = !isSuspended)
     }
 
-    override suspend fun updateNotificationTitle(profileName: String) {
-        notificationHelper.updateNotificationTitle(profileName)
-    }
+    @SuppressLint("ForegroundServiceType")
+    internal suspend fun updateNotificationSpeed(profileName: String, speedInfo: String) {
+        pendingSpeedProfile = profileName
+        pendingSpeedInfo = speedInfo
 
-    override suspend fun updateNotificationSpeed(profileName: String, speedInfo: String) {
-        notificationHelper.updateNotificationSpeed(profileName, speedInfo)
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (powerManager?.isInteractive == false) {
+            return
+        }
+
+        if (GlobalState.isSmartStopped) {
+            return
+        }
+
+        val combinedText = "$profileName\n$speedInfo"
+        if (combinedText == lastNotificationText) {
+            return
+        }
+        lastNotificationText = combinedText
+
+        val builder = notificationBuilder()
+        val notification = builder
+            .setContentTitle(profileName)
+            .setContentText(speedInfo)
+            .setStyle(null)
+            .build()
+
+        if (!hasStartedForeground) {
+            hasStartedForeground = true
+            runCatching {
+                this.startForeground(notification, useSpecialType = !GlobalState.isSmartStopped)
+            }.onFailure { Log.e(TAG, "updateNotificationSpeed startForeground error: ${it.message}") }
+        } else {
+            runCatching {
+                getSystemService(android.app.NotificationManager::class.java)
+                    ?.notify(GlobalState.NOTIFICATION_ID, notification)
+            }.onFailure { Log.e(TAG, "updateNotificationSpeed notify error: ${it.message}") }
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -212,7 +366,10 @@ class GoboxVpnService : VpnService(), BaseServiceInterface {
 
     override fun onDestroy() {
         stop()
-        notificationHelper.unregisterScreenStateReceiver()
+        unlockReceiver?.let {
+            unregisterReceiver(it)
+            unlockReceiver = null
+        }
         fairMemoryHelper.unregister(this)
         super.onDestroy()
     }

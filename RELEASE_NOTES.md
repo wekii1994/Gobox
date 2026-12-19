@@ -1,4 +1,19 @@
-## 🚀 Gobox v1.20.5-4 更新说明
+## 🚀 Gobox v1.20.5-5 更新说明
+
+本版本将 Android 通知栏相关代码完整回退并对齐上游 Bettbox `v1.20.5` 原版实现，降低维护复杂度并减少后续同步上游时的冲突：
+
+### 🛠️ 核心调整
+1. **通知栏完全对齐上游 `v1.20.5`**
+   - 移除自定义 `ServiceNotificationHelper`、`syncNotification`、`resolvePhysicalOutboundTitle` 及相关息屏/解锁/前台自愈补丁。
+   - 恢复上游原版 `GoboxVpnService`、`GoboxService`、`VpnPlugin`、`ServicePlugin`、`ColdStart` 及 Dart 侧 `Service` / `runtime` / `vpn_manager` / `global_tasks` / `other_setting` 通知逻辑（开启网速显示时展示当前配置名与实时网速，关闭时恢复为“已连接 / 服务运行中”）。
+2. **保留包名与非通知栏专属修复**
+   - 完整保留 `com.wekii.gobox` 包名、应用标识、`SuspendModule` 的 Android 13+ `RECEIVER_NOT_EXPORTED` 标志，以及其余所有 Gobox 专属功能。
+
+---
+
+## 📜 历史版本
+
+### 🚀 Gobox v1.20.5-4 更新说明
 
 本版本彻底根治 Android 通知栏网速在灭屏/息屏唤醒或长时间后台后不再刷新的问题：
 
@@ -10,10 +25,6 @@
    - 仅在 `Display.DEFAULT_DISPLAY` 从非亮屏切换为 `STATE_ON` 时触发唤醒，避开亮度/刷新率变化带来的无效信号。
 3. **补充异常诊断日志与消除 Kotlin 警告**
    - 在 `Core.readTraffic` 返回 `false` 时记录单次警告日志，方便排查异常情况；顺带清理 `ServiceNotificationHelper` 两处冗余 `!!` 警告。
-
----
-
-## 📜 历史版本
 
 ### 🚀 Gobox v1.20.5-3 更新说明
 

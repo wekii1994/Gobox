@@ -184,7 +184,9 @@ object ColdStart {
         GlobalState.isNotificationHighPriority = snapshot.highPriorityNotification
         withContext(Dispatchers.Main) { VpnPlugin.handleStart(options) }
         SmartAutoStop.check(delayMs = SMART_CHECK_DELAY_MS)
-        VpnPlugin.syncNotification(snapshot.profileName, snapshot.speedNotification)
+        if (snapshot.speedNotification) {
+            VpnPlugin.handleUpdateNotificationSpeed(snapshot.profileName, "↑0B/s ↓0B/s")
+        }
         Core.startListeners()
         scheduleCleanup()
     }

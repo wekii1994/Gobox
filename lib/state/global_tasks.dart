@@ -82,9 +82,6 @@ extension GlobalStateTasks on GlobalState {
 
   Future<void> handleScreenStateChanged(bool isOn) async {
     isScreenOn = isOn;
-    if (isOn && system.isAndroid && isStart) {
-      unawaited(appController.syncNotificationOnScreenWake());
-    }
     if (!backgroundMode.value) return;
     if (!_keepBackgroundTrafficUpdates) {
       stopUpdateTasks();
@@ -122,7 +119,6 @@ extension GlobalStateTasks on GlobalState {
       await updateStartTime();
       if (!isStart) return;
       appController.ref.read(runTimeProvider.notifier).value = 0;
-      unawaited(_appController?.syncNotificationTitleNow(force: true));
       await startUpdateTasks([
         appController.updateRunTime,
         appController.updateTraffic,
@@ -138,9 +134,6 @@ extension GlobalStateTasks on GlobalState {
       return;
     }
 
-    if (system.isAndroid) {
-      unawaited(_appController?.syncNotificationTitleNow(force: true));
-    }
     await appController.updateRunTime();
     await appController.updateTraffic();
     await startUpdateTasks([
@@ -221,7 +214,6 @@ extension GlobalStateTasks on GlobalState {
       await service?.setHighPriorityNotification(
         config.vpnProps.highPriorityNotification,
       );
-      unawaited(_appController?.syncNotificationTitleNow(force: true));
     }
     await startUpdateTasks(tasks);
   }

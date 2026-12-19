@@ -88,7 +88,6 @@ class AppController {
 
   int _updateGroupsRetryCount = 0;
   bool _isUpdatingGroups = false;
-  bool _isSyncingNotificationOnWake = false;
   Timer? _updateGroupsRetryTimer;
   int _coreGeneration = 0;
   int _setupGeneration = 0;

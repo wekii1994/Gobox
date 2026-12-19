@@ -22,7 +22,6 @@ import android.widget.Toast
 import androidx.core.content.getSystemService
 import com.wekii.gobox.GoboxApplication
 import com.wekii.gobox.GlobalState
-import com.wekii.gobox.R
 import com.wekii.gobox.RunState
 import com.wekii.gobox.core.Core
 import com.wekii.gobox.extensions.awaitResult
@@ -40,7 +39,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import java.util.Collections
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -70,14 +68,8 @@ data object VpnPlugin {
     private val uidPageNameMap = ConcurrentHashMap<Int, String>()
     private var suspendModule: SuspendModule? = null
 
-    private const val SPEED_TICK_INTERVAL_MS = 2000L
-    private const val SPEED_IDLE_POLL_INTERVAL_MS = 5000L
-
     private var speedTickerJob: Job? = null
     private val speedTickerLock = Any()
-    private val speedWakeSignal = Channel<Unit>(Channel.CONFLATED)
-    private val speedResetFlag = AtomicBoolean(false)
-    private val readTrafficWarned = AtomicBoolean(false)
 
     private var defaultNetwork: Network? = null
     private var defaultNetworkTracked = false
@@ -328,23 +320,10 @@ data object VpnPlugin {
 
     fun updateSpeedTicker(isScreenOn: Boolean) {
         if (isScreenOn) {
-            onScreenWake(resetSpeed = false)
+            ensureSpeedTicker()
         } else {
-            speedResetFlag.set(true)
-            speedWakeSignal.trySend(Unit)
+            stopSpeedTicker()
         }
-    }
-
-    fun isSpeedTickerActive(): Boolean = synchronized(speedTickerLock) {
-        speedTickerJob?.isActive == true
-    }
-
-    fun onScreenWake(resetSpeed: Boolean = true) {
-        if (resetSpeed) {
-            speedResetFlag.set(true)
-        }
-        ensureSpeedTicker()
-        speedWakeSignal.trySend(Unit)
     }
 
     fun getCurrentDns(): String {
@@ -497,7 +476,8 @@ data object VpnPlugin {
                 val context = GoboxApplication.getAppContext()
                 val notificationManager = context.getSystemService(android.app.NotificationManager::class.java)
                 notificationManager?.cancel(GlobalState.NOTIFICATION_ID)
-                goBoxService?.resetNotificationBuilder()
+                (goBoxService as? GoboxService)?.resetNotificationBuilder()
+                (goBoxService as? GoboxVpnService)?.resetNotificationBuilder()
                 goBoxService?.startForeground()
             }.onFailure {
                 android.util.Log.e("VpnPlugin", "updateNotificationIcon error: ${it.message}")
@@ -505,42 +485,15 @@ data object VpnPlugin {
         }
     }
 
-    private fun readCurrentSpeedInfo(): String {
-        val trafficPair = LongArray(2)
-        return if (Core.readTraffic(trafficPair)) {
-            readTrafficWarned.set(false)
-            trafficSpeedInfo(trafficPair[0], trafficPair[1])
-        } else {
-            if (readTrafficWarned.compareAndSet(false, true)) {
-                android.util.Log.w("VpnPlugin", "Core.readTraffic returned false")
-            }
-            "0.00B↑ 0.00B↓"
+    fun handleUpdateNotificationSpeed(profileName: String, speedInfo: String) {
+        if (profileName != GlobalState.currentProfileName ||
+            !GlobalState.isSpeedNotificationEnabled
+        ) {
+            GlobalState.currentProfileName = profileName
+            GlobalState.isSpeedNotificationEnabled = true
         }
-    }
-
-    /**
-     * Synchronizes notification title and live-speed mode idempotently from Dart or native start paths.
-     */
-    fun syncNotification(title: String, enableSpeed: Boolean) {
-        val normalizedTitle = title.trim().ifEmpty { GlobalState.currentProfileName }
-        if (normalizedTitle.isNotEmpty()) {
-            GlobalState.currentProfileName = normalizedTitle
-        }
-        GlobalState.isSpeedNotificationEnabled = enableSpeed
-        if (enableSpeed) {
-            val resolvedTitle = normalizedTitle.ifEmpty {
-                GoboxApplication.getAppContext().getString(R.string.core_connected)
-            }
-            updateNotificationSpeed(resolvedTitle, readCurrentSpeedInfo())
-            ensureSpeedTicker()
-        } else {
-            stopSpeedTicker()
-            if (normalizedTitle.isNotEmpty()) {
-                updateNotificationTitle(normalizedTitle)
-            } else {
-                restoreNotification()
-            }
-        }
+        updateNotificationSpeed(profileName, speedInfo)
+        ensureSpeedTicker()
     }
 
     private fun isInteractive(): Boolean =
@@ -551,53 +504,30 @@ data object VpnPlugin {
             if (!GlobalState.isSpeedNotificationEnabled) return
             if (GlobalState.currentRunState != RunState.START) return
             if (speedTickerJob?.isActive == true) return
+            if (!isInteractive()) return
             speedTickerJob = scope.launch {
                 val trafficPair = LongArray(2)
                 var lastUp = -1L
                 var lastDown = -1L
                 var lastProfile = ""
-                var wasInteractive = isInteractive()
                 while (isActive) {
-                    if (!GlobalState.isSpeedNotificationEnabled ||
-                        GlobalState.currentRunState == RunState.STOP
-                    ) {
-                        break
-                    }
-                    if (!isInteractive()) {
-                        wasInteractive = false
-                        speedResetFlag.set(true)
-                        // Pause traffic/notify while screen is off without exiting the loop so dropped
-                        // or deferred screen-on broadcasts can never leave the ticker permanently dead.
-                        withTimeoutOrNull(SPEED_IDLE_POLL_INTERVAL_MS) {
-                            speedWakeSignal.receive()
-                        }
+                    delay(1000)
+                    if (!GlobalState.isSpeedNotificationEnabled || !isInteractive()) break
+                    if (GlobalState.currentRunState == RunState.STOP) break
+                    if (GlobalState.currentRunState != RunState.START || goBoxService == null) {
                         continue
                     }
-                    if (!wasInteractive || speedResetFlag.compareAndSet(true, false)) {
-                        wasInteractive = true
-                        lastUp = -1L
-                        lastDown = -1L
-                        lastProfile = ""
+                    if (!Core.readTraffic(trafficPair)) continue
+                    val up = trafficPair[0]
+                    val down = trafficPair[1]
+                    val profileName = GlobalState.currentProfileName
+                    if (up == lastUp && down == lastDown && profileName == lastProfile) {
+                        continue
                     }
-                    if (GlobalState.currentRunState == RunState.START && goBoxService != null) {
-                        if (Core.readTraffic(trafficPair)) {
-                            readTrafficWarned.set(false)
-                            val up = trafficPair[0]
-                            val down = trafficPair[1]
-                            val profileName = GlobalState.currentProfileName
-                            if (up != lastUp || down != lastDown || profileName != lastProfile) {
-                                lastUp = up
-                                lastDown = down
-                                lastProfile = profileName
-                                applyNotificationSpeed(profileName, trafficSpeedInfo(up, down))
-                            }
-                        } else if (readTrafficWarned.compareAndSet(false, true)) {
-                            android.util.Log.w("VpnPlugin", "Core.readTraffic returned false in ticker")
-                        }
-                    }
-                    withTimeoutOrNull(SPEED_TICK_INTERVAL_MS) {
-                        speedWakeSignal.receive()
-                    }
+                    lastUp = up
+                    lastDown = down
+                    lastProfile = profileName
+                    applyNotificationSpeed(profileName, trafficSpeedInfo(up, down))
                 }
             }
         }
@@ -612,50 +542,41 @@ data object VpnPlugin {
 
     private suspend fun applyNotificationSpeed(profileName: String, speedInfo: String) {
         runCatching {
-            goBoxService?.updateNotificationSpeed(profileName, speedInfo)
+            when (val service = goBoxService) {
+                is GoboxVpnService -> service.updateNotificationSpeed(profileName, speedInfo)
+                is GoboxService -> service.updateNotificationSpeed(profileName, speedInfo)
+                else -> Unit
+            }
         }.onFailure {
             android.util.Log.e("VpnPlugin", "updateNotificationSpeed error: ${it.message}")
         }
     }
 
-    private fun dispatchNotificationUpdate(
-        label: String,
-        block: suspend (BaseServiceInterface) -> Unit
-    ) {
-        // Dispatchers.Main.immediate enters Mutex queues synchronously on the platform thread so
-        // rapid toggle transitions preserve FIFO call order.
-        scope.launch(Dispatchers.Main.immediate) {
-            runCatching {
-                goBoxService?.let { block(it) }
-            }.onFailure {
-                android.util.Log.e("VpnPlugin", "$label error: ${it.message}")
-            }
+    fun updateNotificationSpeed(profileName: String, speedInfo: String) {
+        scope.launch {
+            applyNotificationSpeed(profileName, speedInfo)
         }
     }
 
-    private fun updateNotificationTitle(profileName: String) {
-        dispatchNotificationUpdate("updateNotificationTitle") {
-            it.updateNotificationTitle(profileName)
-        }
-    }
-
-    private fun updateNotificationSpeed(profileName: String, speedInfo: String) {
-        dispatchNotificationUpdate("updateNotificationSpeed") {
-            it.updateNotificationSpeed(profileName, speedInfo)
-        }
-    }
-
-    private fun restoreNotification() {
-        GlobalState.isSpeedNotificationEnabled = false
+    fun restoreNotification() {
         stopSpeedTicker()
-        dispatchNotificationUpdate("restoreNotification") {
-            it.restoreNotification()
+        scope.launch {
+            runCatching {
+                when (val service = goBoxService) {
+                    is GoboxVpnService -> service.restoreNotification()
+                    is GoboxService -> service.restoreNotification()
+                    else -> Unit
+                }
+            }.onFailure {
+                android.util.Log.e("VpnPlugin", "restoreNotification error: ${it.message}")
+            }
         }
     }
 
     fun setHighPriorityNotification(enabled: Boolean) {
         GlobalState.isNotificationHighPriority = enabled
-        goBoxService?.resetNotificationBuilder()
+        (goBoxService as? GoboxService)?.resetNotificationBuilder()
+        (goBoxService as? GoboxVpnService)?.resetNotificationBuilder()
         if (GlobalState.currentRunState == RunState.START) {
             scope.launch {
                 startForeground()
@@ -986,7 +907,8 @@ data object VpnPlugin {
         suspendModule = null
         Core.stopTun()
         Core.suspended(true)
-        goBoxService?.resetNotificationBuilder()
+        (goBoxService as? GoboxService)?.resetNotificationBuilder()
+        (goBoxService as? GoboxVpnService)?.resetNotificationBuilder()
         scope.launch {
             startForeground()
         }
@@ -1014,7 +936,8 @@ data object VpnPlugin {
             }
             if (!startAllowed) return@launch
 
-            goBoxService?.resetNotificationBuilder()
+            (goBoxService as? GoboxService)?.resetNotificationBuilder()
+            (goBoxService as? GoboxVpnService)?.resetNotificationBuilder()
             performStartCore(options, retry = false, notifyOnFailure = false)
             withContext(Dispatchers.Main) {
                 Toast.makeText(GoboxApplication.getAppContext(), "Gobox Connected", Toast.LENGTH_SHORT).show()

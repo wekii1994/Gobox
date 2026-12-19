@@ -100,11 +100,16 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 result.success(true)
             }
             "status" -> result.success(GlobalState.currentRunState == RunState.START)
-            "syncNotification" -> {
-                VpnPlugin.syncNotification(
-                    title = call.argument<String>("title") ?: "",
-                    enableSpeed = call.argument<Boolean>("enableSpeed") ?: false,
+            "updateNotificationSpeed" -> {
+                VpnPlugin.handleUpdateNotificationSpeed(
+                    call.argument<String>("profileName") ?: "",
+                    call.argument<String>("speedInfo") ?: ""
                 )
+                result.success(true)
+            }
+            "restoreNotification" -> {
+                GlobalState.isSpeedNotificationEnabled = false
+                VpnPlugin.restoreNotification()
                 result.success(true)
             }
             "setHighPriorityNotification" -> {

@@ -1287,49 +1287,6 @@ String? currentMainGroupName(Ref ref) => ref.watch(
   }),
 );
 
-String resolvePhysicalOutboundTitle({
-  required Mode mode,
-  required List<Group> groups,
-  required SelectedMap selectedMap,
-  String? mainGroupName,
-  bool showHiddenItems = false,
-  String fallbackLabel = AppIdentity.displayName,
-}) {
-  if (mode == Mode.direct) {
-    try {
-      final label = appLocalizations.direct;
-      if (label.isNotEmpty) return label;
-    } catch (_) {
-      // Fallback for background service isolate where localizations may not be initialized
-    }
-    return 'Direct';
-  }
-  final resolvedMainGroup =
-      mainGroupName ??
-      (() {
-        final visibleGroups = getVisibleGroups(
-          mode: mode,
-          groups: groups,
-          showHiddenItems: showHiddenItems,
-        );
-        return (visibleGroups.getGroup(GroupName.GLOBAL.name) ??
-                visibleGroups.firstOrNull)
-            ?.name;
-      })();
-  if (resolvedMainGroup != null && resolvedMainGroup.isNotEmpty) {
-    final leafState = resolveProxyCardState(
-      groups,
-      selectedMap,
-      ProxyCardState(proxyName: resolvedMainGroup),
-    );
-    if (leafState.proxyName.isNotEmpty &&
-        groups.getGroup(leafState.proxyName) == null) {
-      return leafState.proxyName;
-    }
-  }
-  return fallbackLabel.isNotEmpty ? fallbackLabel : AppIdentity.displayName;
-}
-
 HomeWidgetColors _homeWidgetColors(ColorScheme scheme) {
   final isLight = scheme.brightness == Brightness.light;
   return HomeWidgetColors(

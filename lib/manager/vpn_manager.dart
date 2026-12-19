@@ -1,6 +1,5 @@
 ﻿import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:gobox/common/common.dart';
 import 'package:gobox/enum/enum.dart';
 import 'package:gobox/providers/providers.dart';
@@ -19,11 +18,6 @@ class VpnManager extends ConsumerStatefulWidget {
 }
 
 class _VpnContainerState extends ConsumerState<VpnManager> {
-  void _syncNotificationTitle({bool force = false}) {
-    if (!globalState.isStart) return;
-    unawaited(globalState.appController.syncNotificationTitleNow(force: force));
-  }
-
   @override
   void initState() {
     super.initState();
@@ -71,23 +65,9 @@ class _VpnContainerState extends ConsumerState<VpnManager> {
       prev,
       next,
     ) {
-      if (prev != next) _syncNotificationTitle();
+      if (prev == next || !globalState.isStart) return;
+      unawaited(globalState.appController.updateTraffic());
     });
-    ref.listenManual(patchClashConfigProvider.select((state) => state.mode), (
-      prev,
-      next,
-    ) {
-      if (prev != null && prev != next) _syncNotificationTitle();
-    });
-    ref.listenManual(selectedMapProvider, (prev, next) {
-      if (prev != null && !mapEquals(prev, next)) _syncNotificationTitle();
-    });
-    ref.listenManual(
-      vpnSettingProvider.select((state) => state.networkSpeedNotification),
-      (prev, next) {
-        if (prev != null && prev != next) _syncNotificationTitle(force: true);
-      },
-    );
   }
 
   void showTip() {

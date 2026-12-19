@@ -29,10 +29,6 @@ interface BaseServiceInterface {
     suspend fun start(options: VpnOptions): Int
     fun stop()
     suspend fun startForeground()
-    fun resetNotificationBuilder()
-    suspend fun restoreNotification()
-    suspend fun updateNotificationTitle(profileName: String)
-    suspend fun updateNotificationSpeed(profileName: String, speedInfo: String)
 }
 
 suspend fun Service.createGoboxNotificationBuilder(

@@ -22,65 +22,30 @@ extension AppControllerRuntime on AppController {
     return dashboardRefreshManager.isActive();
   }
 
-  String getPhysicalOutboundTitle({String? fallbackLabel}) {
-    final mode = _ref.read(
-      patchClashConfigProvider.select((state) => state.mode),
-    );
+  String? _speedNotificationProfileToSync() {
+    if (!system.isAndroid ||
+        !globalState.isScreenOn ||
+        !_ref.read(vpnSettingProvider).networkSpeedNotification) {
+      return null;
+    }
     final currentProfileId = _ref.read(currentProfileIdProvider);
     final profiles = _ref.read(profilesProvider);
     final profile = profiles.where((e) => e.id == currentProfileId).firstOrNull;
-    final resolvedFallback = (fallbackLabel != null && fallbackLabel.isNotEmpty)
-        ? fallbackLabel
-        : (profile?.label ?? AppIdentity.displayName);
-    return resolvePhysicalOutboundTitle(
-      mode: mode,
-      groups: _ref.read(groupsProvider),
-      selectedMap: _ref.read(selectedMapProvider),
-      mainGroupName: _ref.read(currentMainGroupNameProvider),
-      fallbackLabel: resolvedFallback,
-    );
-  }
-
-  Future<void> syncNotificationTitleNow({bool force = false}) async {
-    if (!system.isAndroid || globalState.startTime == null) return;
-    if (!force && !globalState.isScreenOn) return;
-    final service = vpn_service.service;
-    if (service == null) return;
-    final title = getPhysicalOutboundTitle();
-    final enableSpeed = _ref.read(vpnSettingProvider).networkSpeedNotification;
-    if (!force &&
-        !service.needsNotificationSync(title, enableSpeed: enableSpeed)) {
-      return;
-    }
-    try {
-      await service.syncNotification(title, enableSpeed: enableSpeed);
-    } catch (e) {
-      commonPrint.warn('Failed to sync notification title: $e');
-    }
-  }
-
-  Future<void> syncNotificationOnScreenWake() async {
-    if (!system.isAndroid || !globalState.isStart) return;
-    if (_isSyncingNotificationOnWake) return;
-    _isSyncingNotificationOnWake = true;
-    try {
-      final isInit = await clashCore.isInit;
-      if (!isInit) return;
-      await syncNotificationTitleNow(force: true);
-      await updateGroups();
-    } catch (e) {
-      commonPrint.warn('Failed to sync notification on screen wake: $e');
-    } finally {
-      _isSyncingNotificationOnWake = false;
-    }
+    final profileName = profile?.label ?? AppIdentity.displayName;
+    final needsSync =
+        vpn_service.service?.needsSpeedNotificationSync(profileName) ?? false;
+    return needsSync ? profileName : null;
   }
 
   Future<void> updateTraffic() async {
     final shouldUpdateDashboard = await _shouldUpdateDashboardTick();
+    final speedNotificationProfile = _speedNotificationProfileToSync();
     final enableTraySpeed =
         system.isMacOS && _ref.read(vpnSettingProvider).enableTraySpeed;
 
-    if (!shouldUpdateDashboard && !enableTraySpeed) {
+    if (!shouldUpdateDashboard &&
+        speedNotificationProfile == null &&
+        !enableTraySpeed) {
       return;
     }
 
@@ -95,6 +60,13 @@ extension AppControllerRuntime on AppController {
 
     if (enableTraySpeed) {
       await tray.updateSpeed(traffic);
+    }
+
+    if (speedNotificationProfile != null) {
+      await vpn_service.service?.updateNotificationSpeed(
+        speedNotificationProfile,
+        traffic.toString(),
+      );
     }
   }
 
