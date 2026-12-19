@@ -1,4 +1,21 @@
-## 🚀 Gobox v1.20.5-3 更新说明
+## 🚀 Gobox v1.20.5-4 更新说明
+
+本版本彻底根治 Android 通知栏网速在灭屏/息屏唤醒或长时间后台后不再刷新的问题：
+
+### 🛠️ 核心修复
+1. **常驻自愈测速协程（不再随灭屏退出）**
+   - 移除 `VpnPlugin.ensureSpeedTicker()` 中在灭屏（`!isInteractive()`）和 `ACTION_SCREEN_OFF` 时直接 `break` / 取消协程的逻辑，改为息屏期间低开销挂起等待（零 JNI 读取、零 `notify()` 调用）。
+   - 接入 `Channel` 立即唤醒机制与 `5s` 兜底检测，即使系统丢弃/延迟了亮屏或解锁广播（如 AOD、Doze、定制 ROM 节电策略），亮屏后仍可自动恢复每秒/每 2 秒网速刷新。
+2. **新增 `DisplayManager.DisplayListener` 硬件亮屏监听**
+   - 仅在 `Display.DEFAULT_DISPLAY` 从非亮屏切换为 `STATE_ON` 时触发唤醒，避开亮度/刷新率变化带来的无效信号。
+3. **补充异常诊断日志与消除 Kotlin 警告**
+   - 在 `Core.readTraffic` 返回 `false` 时记录单次警告日志，方便排查异常情况；顺带清理 `ServiceNotificationHelper` 两处冗余 `!!` 警告。
+
+---
+
+## 📜 历史版本
+
+### 🚀 Gobox v1.20.5-3 更新说明
 
 本版本针对 Android 通知栏网速冻结/不刷新问题完成深度精简重构与底层修复：
 
@@ -10,10 +27,6 @@
    - 在 `resumeForegroundUpdates()` 切回前台时主动校准通知状态与原生测速任务，确保异常中断后可自动恢复。
 3. **规避高版本 Android 高频通知限流与广播合规**
    - 将后台测速刷新节奏调整为 `2000ms`，避开 `targetSdk = 36` 在 Android 14–16 及定制系统上的 `NotificationManager.notify()` 限频丢包；补充 `SuspendModule` 在 Android 13+ 的 `RECEIVER_NOT_EXPORTED` 标志。
-
----
-
-## 📜 历史版本
 
 ### 🚀 Gobox v1.20.5-2 更新说明
 

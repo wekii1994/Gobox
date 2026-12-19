@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import java.util.Collections
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -70,9 +71,13 @@ data object VpnPlugin {
     private var suspendModule: SuspendModule? = null
 
     private const val SPEED_TICK_INTERVAL_MS = 2000L
+    private const val SPEED_IDLE_POLL_INTERVAL_MS = 5000L
 
     private var speedTickerJob: Job? = null
     private val speedTickerLock = Any()
+    private val speedWakeSignal = Channel<Unit>(Channel.CONFLATED)
+    private val speedResetFlag = AtomicBoolean(false)
+    private val readTrafficWarned = AtomicBoolean(false)
 
     private var defaultNetwork: Network? = null
     private var defaultNetworkTracked = false
@@ -323,9 +328,10 @@ data object VpnPlugin {
 
     fun updateSpeedTicker(isScreenOn: Boolean) {
         if (isScreenOn) {
-            onScreenWake()
+            onScreenWake(resetSpeed = false)
         } else {
-            stopSpeedTicker()
+            speedResetFlag.set(true)
+            speedWakeSignal.trySend(Unit)
         }
     }
 
@@ -333,8 +339,12 @@ data object VpnPlugin {
         speedTickerJob?.isActive == true
     }
 
-    fun onScreenWake(forceRestart: Boolean = false) {
-        ensureSpeedTicker(fromWake = true, forceRestart = forceRestart)
+    fun onScreenWake(resetSpeed: Boolean = true) {
+        if (resetSpeed) {
+            speedResetFlag.set(true)
+        }
+        ensureSpeedTicker()
+        speedWakeSignal.trySend(Unit)
     }
 
     fun getCurrentDns(): String {
@@ -498,8 +508,12 @@ data object VpnPlugin {
     private fun readCurrentSpeedInfo(): String {
         val trafficPair = LongArray(2)
         return if (Core.readTraffic(trafficPair)) {
+            readTrafficWarned.set(false)
             trafficSpeedInfo(trafficPair[0], trafficPair[1])
         } else {
+            if (readTrafficWarned.compareAndSet(false, true)) {
+                android.util.Log.w("VpnPlugin", "Core.readTraffic returned false")
+            }
             "0.00B↑ 0.00B↓"
         }
     }
@@ -532,59 +546,58 @@ data object VpnPlugin {
     private fun isInteractive(): Boolean =
         GoboxApplication.getAppContext().getSystemService<PowerManager>()?.isInteractive != false
 
-    private fun ensureSpeedTicker(fromWake: Boolean = false, forceRestart: Boolean = false) {
+    private fun ensureSpeedTicker() {
         synchronized(speedTickerLock) {
             if (!GlobalState.isSpeedNotificationEnabled) return
             if (GlobalState.currentRunState != RunState.START) return
-            if (forceRestart) {
-                speedTickerJob?.cancel()
-                speedTickerJob = null
-            } else if (speedTickerJob?.isActive == true) {
-                return
-            }
-            if (!fromWake && !isInteractive()) return
+            if (speedTickerJob?.isActive == true) return
             speedTickerJob = scope.launch {
-                if (fromWake && !isInteractive()) {
-                    var interactiveReady = false
-                    repeat(10) {
-                        delay(100)
-                        if (isInteractive()) {
-                            interactiveReady = true
-                            return@repeat
-                        }
-                    }
-                    if (!interactiveReady) return@launch
-                }
                 val trafficPair = LongArray(2)
                 var lastUp = -1L
                 var lastDown = -1L
                 var lastProfile = ""
-                var firstTick = true
+                var wasInteractive = isInteractive()
                 while (isActive) {
-                    if (firstTick) {
-                        firstTick = false
-                        if (!fromWake) {
-                            delay(SPEED_TICK_INTERVAL_MS)
+                    if (!GlobalState.isSpeedNotificationEnabled ||
+                        GlobalState.currentRunState == RunState.STOP
+                    ) {
+                        break
+                    }
+                    if (!isInteractive()) {
+                        wasInteractive = false
+                        speedResetFlag.set(true)
+                        // Pause traffic/notify while screen is off without exiting the loop so dropped
+                        // or deferred screen-on broadcasts can never leave the ticker permanently dead.
+                        withTimeoutOrNull(SPEED_IDLE_POLL_INTERVAL_MS) {
+                            speedWakeSignal.receive()
                         }
-                    } else {
-                        delay(SPEED_TICK_INTERVAL_MS)
-                    }
-                    if (!GlobalState.isSpeedNotificationEnabled || !isInteractive()) break
-                    if (GlobalState.currentRunState == RunState.STOP) break
-                    if (GlobalState.currentRunState != RunState.START || goBoxService == null) {
                         continue
                     }
-                    if (!Core.readTraffic(trafficPair)) continue
-                    val up = trafficPair[0]
-                    val down = trafficPair[1]
-                    val profileName = GlobalState.currentProfileName
-                    if (up == lastUp && down == lastDown && profileName == lastProfile) {
-                        continue
+                    if (!wasInteractive || speedResetFlag.compareAndSet(true, false)) {
+                        wasInteractive = true
+                        lastUp = -1L
+                        lastDown = -1L
+                        lastProfile = ""
                     }
-                    lastUp = up
-                    lastDown = down
-                    lastProfile = profileName
-                    applyNotificationSpeed(profileName, trafficSpeedInfo(up, down))
+                    if (GlobalState.currentRunState == RunState.START && goBoxService != null) {
+                        if (Core.readTraffic(trafficPair)) {
+                            readTrafficWarned.set(false)
+                            val up = trafficPair[0]
+                            val down = trafficPair[1]
+                            val profileName = GlobalState.currentProfileName
+                            if (up != lastUp || down != lastDown || profileName != lastProfile) {
+                                lastUp = up
+                                lastDown = down
+                                lastProfile = profileName
+                                applyNotificationSpeed(profileName, trafficSpeedInfo(up, down))
+                            }
+                        } else if (readTrafficWarned.compareAndSet(false, true)) {
+                            android.util.Log.w("VpnPlugin", "Core.readTraffic returned false in ticker")
+                        }
+                    }
+                    withTimeoutOrNull(SPEED_TICK_INTERVAL_MS) {
+                        speedWakeSignal.receive()
+                    }
                 }
             }
         }

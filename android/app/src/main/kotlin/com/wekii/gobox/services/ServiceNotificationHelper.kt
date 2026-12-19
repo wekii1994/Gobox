@@ -7,9 +7,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.view.Display
 import androidx.core.app.NotificationCompat
 import com.wekii.gobox.GlobalState
 import com.wekii.gobox.R
@@ -50,44 +54,62 @@ internal class ServiceNotificationHelper(
     private var pendingSpeedInfo: String? = null
 
     private var screenReceiver: BroadcastReceiver? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
 
     /**
-     * Registers a screen/unlock receiver that restores foreground notifications and live speed ticker.
+     * Registers screen/unlock and display callbacks that restore foreground notifications and live speed ticker.
      */
     fun registerScreenStateReceiver() {
-        if (screenReceiver != null) return
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    Intent.ACTION_SCREEN_OFF -> {
-                        VpnPlugin.notifyScreenStateChanged(false)
-                        VpnPlugin.updateSpeedTicker(false)
-                    }
-                    Intent.ACTION_SCREEN_ON -> {
-                        VpnPlugin.notifyScreenStateChanged(true)
-                        refreshOnScreenWake(clearSpeedCache = true, forceRestartTicker = true)
-                    }
-                    Intent.ACTION_USER_PRESENT -> {
-                        VpnPlugin.notifyScreenStateChanged(true)
-                        refreshOnScreenWake(
-                            clearSpeedCache = !VpnPlugin.isSpeedTickerActive(),
-                            forceRestartTicker = false,
-                        )
+        if (screenReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_OFF -> {
+                            VpnPlugin.notifyScreenStateChanged(false)
+                            VpnPlugin.updateSpeedTicker(false)
+                        }
+                        Intent.ACTION_SCREEN_ON -> {
+                            VpnPlugin.notifyScreenStateChanged(true)
+                            refreshOnScreenWake(clearSpeedCache = true)
+                        }
+                        Intent.ACTION_USER_PRESENT -> {
+                            VpnPlugin.notifyScreenStateChanged(true)
+                            refreshOnScreenWake(clearSpeedCache = !VpnPlugin.isSpeedTickerActive())
+                        }
                     }
                 }
             }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                service.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                service.registerReceiver(receiver, filter)
+            }
+            screenReceiver = receiver
         }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
+        if (displayListener == null) {
+            val displayManager = service.getSystemService(DisplayManager::class.java)
+            var lastDisplayState = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: -1
+            val listener = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+                override fun onDisplayRemoved(displayId: Int) = Unit
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId != Display.DEFAULT_DISPLAY) return
+                    val state = displayManager?.getDisplay(displayId)?.state ?: return
+                    val transitionedToOn = state == Display.STATE_ON && lastDisplayState != Display.STATE_ON
+                    lastDisplayState = state
+                    if (transitionedToOn) {
+                        VpnPlugin.onScreenWake(resetSpeed = false)
+                    }
+                }
+            }
+            displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+            displayListener = listener
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            service.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            service.registerReceiver(receiver, filter)
-        }
-        screenReceiver = receiver
     }
 
     fun unregisterScreenStateReceiver() {
@@ -95,16 +117,22 @@ internal class ServiceNotificationHelper(
             runCatching { service.unregisterReceiver(it) }
             screenReceiver = null
         }
+        displayListener?.let { listener ->
+            runCatching {
+                service.getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(listener)
+            }
+            displayListener = null
+        }
     }
 
-    private fun refreshOnScreenWake(clearSpeedCache: Boolean, forceRestartTicker: Boolean) {
+    private fun refreshOnScreenWake(clearSpeedCache: Boolean) {
         if (GlobalState.currentRunState == RunState.START || GlobalState.isSmartStopped) {
             resetNotificationBuilder(clearLastText = clearSpeedCache)
             CoroutineScope(Dispatchers.Main).launch {
                 startForeground()
             }
         }
-        VpnPlugin.onScreenWake(forceRestart = forceRestartTicker)
+        VpnPlugin.onScreenWake(resetSpeed = clearSpeedCache)
     }
 
     fun resetNotificationBuilder(clearLastText: Boolean = false) {
@@ -202,14 +230,14 @@ internal class ServiceNotificationHelper(
 
         val title = when {
             isSuspended -> service.getString(R.string.core_suspended)
-            showCachedSpeed -> speedProfile!!
+            showCachedSpeed -> speedProfile
             else -> speedProfile?.takeIf { it.isNotBlank() }
                 ?: GlobalState.currentProfileName.takeIf { it.isNotBlank() }
                 ?: service.getString(R.string.core_connected)
         }
         val content = when {
             isSuspended -> service.getString(R.string.smart_auto_stop_service_running)
-            showCachedSpeed -> speedInfo!!
+            showCachedSpeed -> speedInfo
             else -> service.getString(R.string.service_running)
         }
 
