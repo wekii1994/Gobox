@@ -1,4 +1,21 @@
-## 🚀 Gobox v1.20.5-2 更新说明
+## 🚀 Gobox v1.20.5-3 更新说明
+
+本版本针对 Android 通知栏网速冻结/不刷新问题完成深度精简重构与底层修复：
+
+### 🛠️ 核心修复与优化
+1. **统一通知栏同步接口与状态收敛**
+   - 将 Dart ↔ Android 原生通知同步收口为单一幂等接口 `syncNotification(title, enableSpeed)`，移除多入口与双端冗余镜像状态，降低状态失步概率。
+2. **修复锁屏/解锁及回前台后网速卡死不刷新**
+   - 在 `ServiceNotificationHelper` 统一管理 VPN 与普通模式屏幕广播接收器，补齐 `ACTION_USER_PRESENT`（解锁）拉起测速协程的漏链，并在 `ACTION_SCREEN_ON` 唤醒时短暂等待 `isInteractive()` 就绪后立即采集首帧网速。
+   - 在 `resumeForegroundUpdates()` 切回前台时主动校准通知状态与原生测速任务，确保异常中断后可自动恢复。
+3. **规避高版本 Android 高频通知限流与广播合规**
+   - 将后台测速刷新节奏调整为 `2000ms`，避开 `targetSdk = 36` 在 Android 14–16 及定制系统上的 `NotificationManager.notify()` 限频丢包；补充 `SuspendModule` 在 Android 13+ 的 `RECEIVER_NOT_EXPORTED` 标志。
+
+---
+
+## 📜 历史版本
+
+### 🚀 Gobox v1.20.5-2 更新说明
 
 本版本在 `v1.20.5-1` 同步上游 Bettbox 官方正式版 `v1.20.5` 的基础上，围绕**核心测活协同、Android 通知同步减负与全局页面缩放体验**完成深度优化与缺陷修复：
 
@@ -20,10 +37,6 @@
 ### 📋 v1.20.5-1 基础同步要点
 - 同步合并上游 Bettbox 官方正式版 `v1.20.5`（延迟历史 `delay.db`、稳定性评分 `delayStability`、智能接管 `smartTakeover`、`smartNetwork` 切网重测、Mihomo 内核与网络数据路径优化及 Android 权限/挂起机制）。
 - 完整桥接 Gobox 专属功能：**被动故障检测与自动故障倒换**、**故障转移统计看板**、**切网并发健康嗅探**、**Android 通知栏物理节点实时同步**、**全局页面缩放（现支持 50%–120%）** 与 **应用内安全更新器**。
-
----
-
-## 📜 历史版本
 
 ### 🚀 Gobox v1.20.4-2 更新说明
 - 消除 Android 通知栏网速与物理节点同步双定时器冲突，新增息屏护栏。
