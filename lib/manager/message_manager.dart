@@ -2,7 +2,6 @@
 import 'dart:math';
 
 import 'package:gobox/common/common.dart';
-import 'package:gobox/enum/enum.dart';
 import 'package:gobox/models/models.dart';
 import 'package:gobox/providers/app.dart';
 import 'package:gobox/widgets/fade_box.dart';
