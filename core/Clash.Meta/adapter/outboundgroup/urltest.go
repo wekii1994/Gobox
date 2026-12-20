@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/metacubex/mihomo/common/callback"
@@ -22,26 +21,16 @@ type URLTestOption struct {
 type URLTest struct {
 	*GroupBase
 	selected       string
-	selectedMu     sync.RWMutex
 	testUrl        string
 	expectedStatus string
 	tolerance      uint16
 	disableUDP     bool
 	fastNode       C.Proxy
-	fastMu         sync.Mutex
 	fastSingle     *singledo.Single[C.Proxy]
 }
 
 func (u *URLTest) Now() string {
-	fastProxy := u.fast(false)
-	if fastProxy == nil {
-		return ""
-	}
-	return fastProxy.Name()
-}
-
-func (u *URLTest) TestURL() string {
-	return u.testUrl
+	return u.fast(false).Name()
 }
 
 func (u *URLTest) Set(name string) error {
@@ -60,38 +49,26 @@ func (u *URLTest) Set(name string) error {
 }
 
 func (u *URLTest) ForceSet(name string) {
-	u.selectedMu.Lock()
 	u.selected = name
-	u.selectedMu.Unlock()
 	u.fastSingle.Reset()
 }
 
 // DialContext implements C.ProxyAdapter
 func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Conn, err error) {
-	isLatencyProbe := C.IsLatencyTestContext(ctx)
-	if !isLatencyProbe {
-		u.markTrafficUsed(ctx)
-	}
 	proxy := u.fast(true)
 	c, err = proxy.DialContext(ctx, metadata)
 	if err == nil {
 		c.AppendToChains(u)
-		if !isLatencyProbe && !N.NeedHandshake(c) {
-			u.onDialSuccess()
-		}
-	} else if !isLatencyProbe {
-		u.onDialFailed(proxy.Type(), metadata, err, u.healthCheck)
+	} else {
+		u.onDialFailed(proxy.Type(), err, u.healthCheck)
 	}
 
 	if N.NeedHandshake(c) {
 		c = callback.NewFirstWriteCallBackConn(c, func(err error) {
-			if isLatencyProbe {
-				return
-			}
 			if err == nil {
 				u.onDialSuccess()
 			} else {
-				u.onDialFailed(proxy.Type(), metadata, err, u.healthCheck)
+				u.onDialFailed(proxy.Type(), err, u.healthCheck)
 			}
 		})
 	}
@@ -101,16 +78,12 @@ func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Co
 
 // ListenPacketContext implements C.ProxyAdapter
 func (u *URLTest) ListenPacketContext(ctx context.Context, metadata *C.Metadata) (C.PacketConn, error) {
-	isLatencyProbe := C.IsLatencyTestContext(ctx)
-	if !isLatencyProbe {
-		u.markTrafficUsed(ctx)
-	}
 	proxy := u.fast(true)
 	pc, err := proxy.ListenPacketContext(ctx, metadata)
 	if err == nil {
 		pc.AppendToChains(u)
-	} else if !isLatencyProbe {
-		u.onDialFailed(proxy.Type(), metadata, err, u.healthCheck)
+	} else {
+		u.onDialFailed(proxy.Type(), err, u.healthCheck)
 	}
 
 	return pc, err
@@ -122,70 +95,35 @@ func (u *URLTest) Unwrap(metadata *C.Metadata, touch bool) C.Proxy {
 }
 
 func (u *URLTest) healthCheck() {
-	timeout := time.Duration(u.GroupBase.testTimeout) * time.Millisecond
-	roundTimeout := roundBudget(len(u.GetProxies(false)), timeout)
-	ctx, cancel := context.WithTimeout(context.Background(), roundTimeout)
-	defer cancel()
-	_, _ = u.HealthCheckContext(ctx)
+	u.fastSingle.Reset()
+	u.GroupBase.healthCheck()
+	u.fastSingle.Reset()
 }
 
 func (u *URLTest) fast(touch bool) C.Proxy {
 	u.forgetUnmeasuredPick()
-	var (
-		notifyChanged bool
-		oldNodeAlive  bool
-		oldNodeName   string
-		newNodeName   string
-	)
 	elm, _, shared := u.fastSingle.Do(func() (C.Proxy, error) {
-		u.fastMu.Lock()
-		defer u.fastMu.Unlock()
-
 		proxies := u.GetProxies(touch)
-		u.selectedMu.RLock()
-		selected := u.selected
-		u.selectedMu.RUnlock()
-		if selected != "" {
+		if u.selected != "" {
 			for _, proxy := range proxies {
 				if !proxy.AliveForTestUrl(u.testUrl) {
 					continue
 				}
-				if proxy.Name() == selected {
+				if proxy.Name() == u.selected {
 					u.fastNode = proxy
 					return proxy, nil
 				}
 			}
 		}
 
-		recordFastSwitch := func(oldFast C.Proxy, oldExists bool, next C.Proxy) {
-			if !u.probing.Load() && oldFast != nil && next != nil && oldFast.Name() != next.Name() {
-				notifyChanged = true
-				oldNodeAlive = oldExists && oldFast.AliveForTestUrl(u.testUrl)
-				oldNodeName = oldFast.Name()
-				newNodeName = next.Name()
-			}
-		}
-
-		oldFast := u.fastNode
 		if pick := u.smartPick(proxies); pick != nil {
 			u.fastNode = pick
-			oldExists := false
-			if oldFast != nil {
-				oldName := oldFast.Name()
-				for _, proxy := range proxies {
-					if proxy.Name() == oldName {
-						oldExists = true
-						break
-					}
-				}
-			}
-			recordFastSwitch(oldFast, oldExists, pick)
 			return pick, nil
 		}
 
 		fast := proxies[0]
 		minDelay := fast.LastDelayForTestUrl(u.testUrl)
-		fastNotExist := u.fastNode == nil || fast.Name() != u.fastNode.Name()
+		fastNotExist := true
 
 		for _, proxy := range proxies[1:] {
 			if u.fastNode != nil && proxy.Name() == u.fastNode.Name() {
@@ -211,21 +149,10 @@ func (u *URLTest) fast(touch bool) C.Proxy {
 		if u.fastNode == nil || fastNotExist || !u.fastNode.AliveForTestUrl(u.testUrl) || u.fastNode.LastDelayForTestUrl(u.testUrl) > fast.LastDelayForTestUrl(u.testUrl)+u.tolerance {
 			u.fastNode = fast
 		}
-		recordFastSwitch(oldFast, !fastNotExist, u.fastNode)
 		return u.fastNode, nil
 	})
 	if shared && touch { // a shared fastSingle.Do() may cause providers untouched, so we touch them again
 		u.Touch()
-	}
-
-	if notifyChanged {
-		if !oldNodeAlive {
-			if OnGroupNowChanged != nil {
-				go OnGroupNowChanged(u, u.Name(), oldNodeName, newNodeName)
-			}
-		} else if OnGroupSelectionChanged != nil {
-			go OnGroupSelectionChanged(u.Name(), oldNodeName, newNodeName)
-		}
 	}
 
 	return elm
@@ -250,16 +177,13 @@ func (u *URLTest) MarshalJSON() ([]byte, error) {
 	for _, proxy := range u.GetProxies(false) {
 		all = append(all, proxy.Name())
 	}
-	u.selectedMu.RLock()
-	selected := u.selected
-	u.selectedMu.RUnlock()
 	return json.Marshal(map[string]any{
 		"type":           u.Type().String(),
 		"now":            u.Now(),
 		"all":            all,
 		"testUrl":        u.testUrl,
 		"expectedStatus": u.expectedStatus,
-		"fixed":          selected,
+		"fixed":          u.selected,
 		"hidden":         u.Hidden(),
 		"icon":           u.Icon(),
 		"emptyFallback":  u.EmptyFallback().Name(),
@@ -304,10 +228,4 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
 	}
 
 	return urlTest, nil
-}
-
-// HealthCheckContext refreshes member health using this group's configured URL
-// and expected-status policy, and invalidates its cached selection afterwards.
-func (u *URLTest) HealthCheckContext(ctx context.Context) (map[string]uint16, error) {
-	return u.GroupBase.runHealthCheckContext(ctx, u, u, u.testUrl, u.expectedStatus, u.ResetPick, true)
 }

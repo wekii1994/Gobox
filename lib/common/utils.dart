@@ -417,6 +417,19 @@ class Utils {
     return ViewMode.desktop;
   }
 
+  double activePageScale = defaultPageScale;
+
+  double normalizePageScale(double pageScale) => pageScale.isFinite
+      ? pageScale.clamp(minPageScale, maxPageScale).toDouble()
+      : defaultPageScale;
+
+  ViewMode getLayoutViewMode(BuildContext context) => getViewMode(
+    MediaQuery.sizeOf(context).width * PageScaleScope.of(context),
+  );
+
+  bool isMobileLayout(BuildContext context) =>
+      getLayoutViewMode(context) == ViewMode.mobile;
+
   int getProxiesColumns(double viewWidth, ProxiesLayout proxiesLayout) {
     final columns = max((viewWidth / 300).ceil(), 2);
     return switch (proxiesLayout) {
@@ -567,3 +580,21 @@ class Utils {
 }
 
 final utils = Utils();
+
+class PageScaleScope extends InheritedWidget {
+  final double scale;
+
+  const PageScaleScope({
+    super.key,
+    required this.scale,
+    required super.child,
+  });
+
+  static double of(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<PageScaleScope>()?.scale ??
+        defaultPageScale;
+  }
+
+  @override
+  bool updateShouldNotify(PageScaleScope oldWidget) => scale != oldWidget.scale;
+}

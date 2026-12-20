@@ -757,9 +757,7 @@ class _PageScaleItemState extends ConsumerState<_PageScaleItem> {
       themeSettingProvider.select((state) => state.pageScale),
     );
     final rawScale = _draft ?? pageScale;
-    final scale = rawScale.isFinite
-        ? rawScale.clamp(minPageScale, maxPageScale).toDouble()
-        : defaultPageScale;
+    final scale = utils.normalizePageScale(rawScale);
     final String process = '${(scale * 100).round()}%';
     final textTheme = context.textTheme;
     final onSurfaceVariant = context.colorScheme.onSurfaceVariant;

@@ -1,3 +1,4 @@
+import 'package:gobox/common/utils.dart';
 import 'package:gobox/manager/message_manager.dart';
 import 'package:gobox/widgets/scaffold.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,10 +49,14 @@ extension BuildContextExtension on BuildContext {
   void showSnackBar(String message, {SnackBarAction? action}) {
     final width = viewWidth;
     EdgeInsets margin;
-    if (width < 600) {
+    if (utils.isMobileLayout(this)) {
       margin = const EdgeInsets.only(bottom: 16, right: 16, left: 16);
     } else {
-      margin = EdgeInsets.only(bottom: 16, left: 16, right: width - 316);
+      margin = EdgeInsets.only(
+        bottom: 16,
+        left: 16,
+        right: width > 332 ? width - 316 : 16.0,
+      );
     }
     ScaffoldMessenger.of(this).showSnackBar(
       SnackBar(

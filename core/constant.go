@@ -209,8 +209,6 @@ const (
 	startToolProxyMethod                 Method = "startToolProxy"
 	stopToolProxyMethod                  Method = "stopToolProxy"
 	ageCryptMethod                       Method = "ageCrypt"
-	getFailoverStatsMethod               Method = "getFailoverStats"
-	resetFailoverStatsMethod             Method = "resetFailoverStats"
 	getDelayHistoryMethod                Method = "getDelayHistory"
 	getDelayRankingMethod                Method = "getDelayRanking"
 	getDelayHistoryUsageMethod           Method = "getDelayHistoryUsage"

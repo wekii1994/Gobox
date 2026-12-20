@@ -152,9 +152,6 @@ func handleForceGc(forceFreeOSMemory, purge bool) bool {
 }
 
 func handleShutdown() bool {
-	setNetworkProbeSession(false)
-	stopSmartPickTimer()
-	stopSmartNetworkTimer()
 	toolbox.FlushTrafficStats()
 	toolbox.FlushKvStore()
 	closeDelayStore()
@@ -1523,14 +1520,9 @@ func handleSetupConfig(bytes []byte) *SetupResult {
 var (
 	currentSuspendMode = 0
 	suspendModeLock    sync.Mutex
-	coreSuspended      atomic.Bool
 )
 
 func enterSuspend() {
-	coreSuspended.Store(true)
-	setNetworkProbeSuspended(true)
-	stopSmartPickTimer()
-	stopSmartNetworkTimer()
 	markDelayGrace()
 	go flushDelayStore(true)
 	tunnel.OnSuspend()
@@ -1551,10 +1543,6 @@ func enterSuspend() {
 }
 
 func enterDozeSuspend() {
-	coreSuspended.Store(true)
-	setNetworkProbeSuspended(true)
-	stopSmartPickTimer()
-	stopSmartNetworkTimer()
 	markDelayGrace()
 	go flushDelayStore(true)
 	pauseHealthChecks()
@@ -1573,7 +1561,6 @@ func handleSuspend(mode int) bool {
 
 	switch mode {
 	case 1:
-		setNetworkProbeSuspended(true)
 		if currentSuspendMode == 1 {
 			return true
 		}
@@ -1582,7 +1569,6 @@ func handleSuspend(mode int) bool {
 		currentSuspendMode = 1
 
 	case 2:
-		setNetworkProbeSuspended(true)
 		if currentSuspendMode == 1 || currentSuspendMode == 2 {
 			return true
 		}
@@ -1592,9 +1578,6 @@ func handleSuspend(mode int) bool {
 
 	case 0:
 		if currentSuspendMode == 0 {
-			coreSuspended.Store(false)
-			setNetworkProbeSuspended(false)
-			scheduleSmartPickIfNeeded()
 			return true
 		}
 		log.Infoln("[APP] Resume from suspend")
@@ -1625,9 +1608,6 @@ func handleSuspend(mode int) bool {
 		} else if prevMode == 2 {
 			resumeHealthChecks()
 		}
-		coreSuspended.Store(false)
-		setNetworkProbeSuspended(false)
-		scheduleSmartPickIfNeeded()
 
 	default:
 		return false

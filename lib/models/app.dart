@@ -48,7 +48,8 @@ abstract class AppUpdate with _$AppUpdate {
 }
 
 extension AppStateExt on AppState {
-  ViewMode get viewMode => utils.getViewMode(viewSize.width);
+  ViewMode get viewMode =>
+      utils.getViewMode(viewSize.width * utils.activePageScale);
 
   bool get isStart => runTime != null;
 }

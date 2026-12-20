@@ -112,7 +112,6 @@ func init() {
 func handleStopTun() {
 	tunLock.Lock()
 	defer tunLock.Unlock()
-	setNetworkProbeSession(false)
 	runTime = nil
 	handler := tunHandler.Swap(nil)
 	if handler != nil {
@@ -157,7 +156,6 @@ func handleStartTun(fd int, callback unsafe.Pointer) bool {
 		resolver.ResetConnection()
 		activateAutoOverlays()
 	}
-	setNetworkProbeSession(true)
 	return true
 }
 
@@ -341,9 +339,7 @@ func getAndroidVpnOptions() *C.char {
 
 //export setScreenState
 func setScreenState(on C.int) {
-	screenOn := on != 0
-	toolbox.SetTrafficScreenOn(screenOn)
-	handleSetScreenState(screenOn)
+	toolbox.SetTrafficScreenOn(on != 0)
 }
 
 //export setState
@@ -385,6 +381,8 @@ func handleNetworkChanged() {
 	if !state.CurrentState.VpnProps.QuickResponse {
 		return
 	}
-	log.Infoln("[APP] Network changed, resetting connections and probing auto groups")
-	handleResetNetwork()
+	log.Infoln("[APP] Network changed, resetting connections")
+	closeConnections()
+	closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
+	resolver.ResetConnection()
 }

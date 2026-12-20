@@ -93,7 +93,6 @@ var smartState struct {
 
 func init() {
 	outboundgroup.SmartPick = pickSmartNode
-	outboundgroup.OnHealthCheckCompleted = syncSmartPickNow
 }
 
 func configureSmartPick(enable bool) {
@@ -126,16 +125,6 @@ func currentSmartLevel() *smartLevel {
 		return level
 	}
 	return smartBalanced
-}
-
-func stopSmartPickTimer() {
-	s := &smartState
-	s.mu.Lock()
-	if s.timer != nil {
-		s.timer.Stop()
-		s.timer = nil
-	}
-	s.mu.Unlock()
 }
 
 func invalidateSmartPick() {
@@ -172,7 +161,7 @@ func scheduleSmartPick() {
 	s := &smartState
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.enabled || isCoreSuspended() {
+	if !s.enabled {
 		return
 	}
 	now := time.Now()
@@ -184,12 +173,6 @@ func scheduleSmartPick() {
 		return
 	}
 	s.timer.Reset(max(0, min(smartPickDebounce, s.since.Add(smartPickMaxWait).Sub(now))))
-}
-
-func scheduleSmartPickIfNeeded() {
-	if smartPickEnabled() && smartState.snapshot.Load() == nil {
-		scheduleSmartPick()
-	}
 }
 
 func noteSmartSample(url string) {
@@ -220,23 +203,19 @@ func runSmartPick(timer *time.Timer) {
 	rebuildSmartPick()
 }
 
-func rebuildSmartPickSnapshot(stopTimer bool, skipGroup string) {
+func rebuildSmartPick() {
 	s := &smartState
 	s.rebuildMu.Lock()
 	defer s.rebuildMu.Unlock()
 	s.mu.Lock()
-	if stopTimer && s.timer != nil {
-		s.timer.Stop()
-		s.timer = nil
-	}
 	enabled, gen := s.enabled, s.gen
 	s.mu.Unlock()
-	if !enabled || isCoreSuspended() {
+	if !enabled {
 		return
 	}
 	snapshot := buildSmartSnapshot(tunnel.Proxies(), time.Now().Unix())
 	s.mu.Lock()
-	current := s.enabled && s.gen == gen && !isCoreSuspended()
+	current := s.enabled && s.gen == gen
 	var old *smartSnapshot
 	if current {
 		old = s.snapshot.Swap(snapshot)
@@ -244,20 +223,9 @@ func rebuildSmartPickSnapshot(stopTimer bool, skipGroup string) {
 	s.mu.Unlock()
 	if current {
 		resetSmartPicks(func(group string) bool {
-			if skipGroup != "" && group == skipGroup {
-				return false
-			}
 			return !sameSmartRanking(old.ranking(group), snapshot.ranking(group))
 		})
 	}
-}
-
-func rebuildSmartPick() {
-	rebuildSmartPickSnapshot(false, "")
-}
-
-func syncSmartPickNow(skipGroup string) {
-	rebuildSmartPickSnapshot(true, skipGroup)
 }
 
 func resetSmartPicks(changed func(group string) bool) {
@@ -270,7 +238,7 @@ func resetSmartPicks(changed func(group string) bool) {
 			}
 		}
 	}
-	if reset && isGroupNotificationPushEnabled() {
+	if reset && isGroupPushEnabled() {
 		checkGroupsChanged()
 	}
 }

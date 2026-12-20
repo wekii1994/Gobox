@@ -3,7 +3,6 @@ package adapter
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -164,18 +163,8 @@ func (p *Proxy) MarshalJSON() ([]byte, error) {
 // implements C.Proxy
 func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.IntRanges[uint16]) (t uint16, err error) {
 	var satisfied bool
-	var statusMismatch bool
-	var probeDelay uint16
 
 	defer func() {
-		if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
-			if errors.Is(ctx.Err(), context.Canceled) {
-				t = 0
-				err = ctx.Err()
-			}
-			return
-		}
-
 		if UrlTestHook != nil {
 			delay := t
 			if !satisfied {
@@ -184,14 +173,10 @@ func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.In
 			UrlTestHook(url, p.Name(), delay)
 		}
 
-		alive := err == nil || statusMismatch
+		alive := err == nil
 		record := C.DelayHistory{Time: time.Now()}
 		if alive {
-			if statusMismatch {
-				record.Delay = probeDelay
-			} else {
-				record.Delay = t
-			}
+			record.Delay = t
 		}
 
 		p.alive.Store(alive)
@@ -227,8 +212,7 @@ func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.In
 	}
 
 	start := time.Now()
-	dialCtx := C.WithLatencyTestContext(ctx)
-	instance, err := p.DialContext(dialCtx, &addr)
+	instance, err := p.DialContext(ctx, &addr)
 	if err != nil {
 		return
 	}
@@ -294,18 +278,13 @@ func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.In
 		}
 	}
 
-	probeDelay = uint16(time.Since(start) / time.Millisecond)
-	if probeDelay == 0 {
+	satisfied = resp != nil && (expectedStatus == nil || expectedStatus.Check(uint16(resp.StatusCode)))
+	t = uint16(time.Since(start) / time.Millisecond)
+	if t == 0 {
 		// a zero delay means a failed test to callers, so report a test
 		// that completed in under a millisecond as 1 ms
-		probeDelay = 1
+		t = 1
 	}
-	satisfied = resp != nil && (expectedStatus == nil || expectedStatus.Check(uint16(resp.StatusCode)))
-	if !satisfied {
-		statusMismatch = true
-		return 0, fmt.Errorf("delay test response does not match expected status")
-	}
-	t = probeDelay
 	return
 }
 

@@ -360,7 +360,7 @@ class ApplicationState extends ConsumerState<Application>
   }
 
   Widget _buildApp(Widget child) {
-    return MessageManager(child: ThemeManager(child: child));
+    return ThemeManager(child: MessageManager(child: child));
   }
 
   @override

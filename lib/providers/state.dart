@@ -121,9 +121,9 @@ NavigationItemsState navigationItemsState(Ref ref) {
 
 @riverpod
 NavigationItemsState currentNavigationItemsState(Ref ref) {
-  final viewWidth = ref.watch(viewWidthProvider);
+  final isMobile = ref.watch(isMobileViewProvider);
   final navigationItemsState = ref.watch(navigationItemsStateProvider);
-  final navigationItemMode = switch (viewWidth <= maxMobileWidth) {
+  final navigationItemMode = switch (isMobile) {
     true => NavigationItemMode.mobile,
     false => NavigationItemMode.desktop,
   };

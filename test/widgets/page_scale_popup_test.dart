@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gobox/common/common.dart';
+import 'package:gobox/enum/enum.dart';
 import 'package:gobox/models/models.dart';
 import 'package:gobox/widgets/popup.dart';
 import 'package:material_ui/material_ui.dart';
@@ -169,4 +171,47 @@ void main() {
       expect(menuRect.top, closeTo(anchorScreenRect.bottom + 6 * scale, 1.0));
     },
   );
+
+  testWidgets('PageScaleScope preserves ViewMode.mobile on narrow phones under minPageScale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    ViewMode? captured;
+    bool? capturedMobile;
+    double? scaledWidth;
+    await tester.pumpWidget(
+      PageScaleScope(
+        scale: 0.5,
+        child: _scaledHost(
+          scale: 0.5,
+          child: Builder(
+            builder: (context) {
+              scaledWidth = MediaQuery.sizeOf(context).width;
+              captured = utils.getLayoutViewMode(context);
+              capturedMobile = utils.isMobileLayout(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(scaledWidth, closeTo(780.0, 0.01));
+    expect(captured, ViewMode.mobile);
+    expect(capturedMobile, isTrue);
+  });
+
+  test('OverflowAwareLayoutDelegate clamps safely when child exceeds viewport', () {
+    final delegate = OverflowAwareLayoutDelegate(offset: const Offset(300, 300));
+    expect(
+      delegate.getPositionForChild(const Size(200, 200), const Size(250, 250)),
+      Offset.zero,
+    );
+  });
 }

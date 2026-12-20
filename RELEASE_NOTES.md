@@ -1,4 +1,20 @@
-## 🚀 Gobox v1.20.5-6 更新说明
+## 🚀 Gobox v1.20.5-7 更新说明
+
+本版本将代理内核与调度路径彻底对齐上游 Bettbox `v1.20.5`（官方原生智能接管与切网重测），消除底层分叉与长期同步冲突负担，同时修复全局页面缩放的断点误判问题：
+
+### 🛠️ 核心调整与修复
+1. **内核与 Go 调度完全对齐上游 `v1.20.5`**
+   - 将 `core/Clash.Meta/`（除品牌 UA 外）以及 `delays`、`smart_pick`、`smart_network`、`hub`、`lib_android` 等核心调度文件完整还原为上游原版实现，由上游自带的延迟历史（`delay.db`）、稳定性评分、智能接管与切网重测负责节点优选与切换。
+   - 移除被动故障检测、`network_probe`、`connections` 强制踢连与“故障转移统计”模块及页面，仅保留轻量化、无核心侵入的 `core/patch.go` 配置默认补丁（如默认 `expected-status: "200-204"`、节点排除过滤与规则覆盖）。
+2. **修复全局页面缩放（`pageScale`）在低倍率下的手机断点误判**
+   - 引入 `PageScaleScope` 与未缩放逻辑宽度计算，使 `viewModeProvider`、`isMobileViewProvider`、抽屉/弹窗与上下文菜单子菜单在 `50%–65%` 缩放下仍保持移动端单栏与底部弹出交互，不再被误切为平板/桌面侧边栏模式。
+   - 修正 `ThemeManager` 状态栏保护阈值在缩放下的双倍放大偏差，调整 `MessageManager` 置于 `ThemeManager` 内层以继承缩放，并为 `OverflowAwareLayoutDelegate` 补齐防 `.clamp` 越界保护。
+
+---
+
+## 📜 历史版本
+
+### 🚀 Gobox v1.20.5-6 更新说明
 
 本版本基于 `v1.20.5-5` 完成一轮全链路健壮性审查与修复，重点消除 Go 核心探测/故障转移竞态、Dart 更新校验与版本比较边界问题，以及 CI 签名验证脚本缺陷：
 
@@ -16,10 +32,6 @@
    - 修复版本号比较仅剥离前导 `v`、数字后缀改用 `BigInt` 且 `1.20.1-0 < 1.20.1`。
    - `FailoverStatsPage` 补 `context.mounted` 校验、加载中禁用操作按钮、策略组徽章防溢出；对齐 `config.g.dart` 中 `disclaimerAccepted` 默认值。
    - 修复 `.github/workflows/build.yaml` 自定义 `KEYSTORE` 分支下 `keytool` 验证逻辑，以及 `flutter clean` 执行目录。
-
----
-
-## 📜 历史版本
 
 ### 🚀 Gobox v1.20.5-5 更新说明
 

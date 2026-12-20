@@ -66,7 +66,7 @@ class _WallpaperEffectsState extends State<_WallpaperEffects> {
       ratio: ratio,
       head: wallpaperHeadOf(
         window,
-        MediaQueryData.fromView(View.of(context)).viewPadding.top,
+        MediaQuery.viewPaddingOf(context).top,
       ),
       blend: 0,
     );

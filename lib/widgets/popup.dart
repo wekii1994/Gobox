@@ -340,7 +340,7 @@ class _CascadeMenuState extends State<_CascadeMenu> {
     final submenu = _submenu;
     final children = submenu?.children;
     final padding = MediaQuery.paddingOf(context);
-    final drillDown = MediaQuery.sizeOf(context).width < 600;
+    final drillDown = utils.isMobileLayout(context);
     final Widget menu = drillDown && submenu != null && children != null
         ? CommonPopupMenu(
             key: ObjectKey(submenu),
@@ -681,14 +681,10 @@ class OverflowAwareLayoutDelegate extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final safeOffset = Offset(16, 16);
-    double x = (offset.dx - childSize.width).clamp(
-      0,
-      size.width - safeOffset.dx - childSize.width,
-    );
-    double y = (offset.dy).clamp(
-      0,
-      size.height - safeOffset.dy - childSize.height,
-    );
+    final maxX = math.max(0.0, size.width - safeOffset.dx - childSize.width);
+    final maxY = math.max(0.0, size.height - safeOffset.dy - childSize.height);
+    double x = (offset.dx - childSize.width).clamp(0.0, maxX).toDouble();
+    double y = offset.dy.clamp(0.0, maxY).toDouble();
     return Offset(x, y);
   }
 

@@ -75,9 +75,8 @@ class _ThemeManagerState extends ConsumerState<ThemeManager> {
     final pageScale = ref.watch(
       themeSettingProvider.select((state) => state.pageScale),
     );
-    final effectivePageScale = pageScale.isFinite
-        ? pageScale.clamp(minPageScale, maxPageScale).toDouble()
-        : defaultPageScale;
+    final effectivePageScale = utils.normalizePageScale(pageScale);
+    utils.activePageScale = effectivePageScale;
 
     final double textScaleFactor = max(
       min(
@@ -94,7 +93,9 @@ class _ThemeManagerState extends ConsumerState<ThemeManager> {
     final baseData = mediaQuery.copyWith(
       textScaler: TextScaler.linear(textScaleFactor),
       padding: padding.copyWith(
-        top: padding.top > height * 0.3 ? 20.0 : padding.top,
+        top: padding.top > height * 0.3
+            ? 20.0 * effectivePageScale
+            : padding.top,
       ),
     );
 
@@ -108,34 +109,40 @@ class _ThemeManagerState extends ConsumerState<ThemeManager> {
     );
 
     if (effectivePageScale == 1.0) {
-      return MediaQuery(
-        data: baseData,
-        child: inner,
+      return PageScaleScope(
+        scale: effectivePageScale,
+        child: MediaQuery(
+          data: baseData,
+          child: inner,
+        ),
       );
     }
 
     final originalSize = baseData.size;
     final scaledSize = originalSize / effectivePageScale;
-    return MediaQuery(
-      data: baseData.copyWith(
-        size: scaledSize,
-        padding: baseData.padding / effectivePageScale,
-        viewPadding: baseData.viewPadding / effectivePageScale,
-        viewInsets: baseData.viewInsets / effectivePageScale,
-      ),
-      child: SizedBox(
-        width: originalSize.width,
-        height: originalSize.height,
-        child: OverflowBox(
-          minWidth: scaledSize.width,
-          maxWidth: scaledSize.width,
-          minHeight: scaledSize.height,
-          maxHeight: scaledSize.height,
-          alignment: Alignment.topLeft,
-          child: Transform.scale(
-            scale: effectivePageScale,
+    return PageScaleScope(
+      scale: effectivePageScale,
+      child: MediaQuery(
+        data: baseData.copyWith(
+          size: scaledSize,
+          padding: baseData.padding / effectivePageScale,
+          viewPadding: baseData.viewPadding / effectivePageScale,
+          viewInsets: baseData.viewInsets / effectivePageScale,
+        ),
+        child: SizedBox(
+          width: originalSize.width,
+          height: originalSize.height,
+          child: OverflowBox(
+            minWidth: scaledSize.width,
+            maxWidth: scaledSize.width,
+            minHeight: scaledSize.height,
+            maxHeight: scaledSize.height,
             alignment: Alignment.topLeft,
-            child: inner,
+            child: Transform.scale(
+              scale: effectivePageScale,
+              alignment: Alignment.topLeft,
+              child: inner,
+            ),
           ),
         ),
       ),

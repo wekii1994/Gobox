@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/metacubex/mihomo/common/callback"
@@ -21,50 +20,30 @@ type Fallback struct {
 	disableUDP     bool
 	testUrl        string
 	selected       string
-	selectedMu     sync.RWMutex
 	expectedStatus string
 }
 
 func (f *Fallback) Now() string {
-	proxy := f.findAliveProxy(false, true)
+	proxy := f.findAliveProxy(false)
 	return proxy.Name()
-}
-
-func (f *Fallback) peekNow() string {
-	proxy := f.findAliveProxy(false, false)
-	return proxy.Name()
-}
-
-func (f *Fallback) TestURL() string {
-	return f.testUrl
 }
 
 // DialContext implements C.ProxyAdapter
 func (f *Fallback) DialContext(ctx context.Context, metadata *C.Metadata) (C.Conn, error) {
-	isLatencyProbe := C.IsLatencyTestContext(ctx)
-	if !isLatencyProbe {
-		f.markTrafficUsed(ctx)
-	}
-	proxy := f.findAliveProxy(true, true)
+	proxy := f.findAliveProxy(true)
 	c, err := proxy.DialContext(ctx, metadata)
 	if err == nil {
 		c.AppendToChains(f)
-		if !isLatencyProbe && !N.NeedHandshake(c) {
-			f.onDialSuccess()
-		}
-	} else if !isLatencyProbe {
-		f.onDialFailed(proxy.Type(), metadata, err, f.healthCheck)
+	} else {
+		f.onDialFailed(proxy.Type(), err, f.healthCheck)
 	}
 
 	if N.NeedHandshake(c) {
 		c = callback.NewFirstWriteCallBackConn(c, func(err error) {
-			if isLatencyProbe {
-				return
-			}
 			if err == nil {
 				f.onDialSuccess()
 			} else {
-				f.onDialFailed(proxy.Type(), metadata, err, f.healthCheck)
+				f.onDialFailed(proxy.Type(), err, f.healthCheck)
 			}
 		})
 	}
@@ -74,10 +53,7 @@ func (f *Fallback) DialContext(ctx context.Context, metadata *C.Metadata) (C.Con
 
 // ListenPacketContext implements C.ProxyAdapter
 func (f *Fallback) ListenPacketContext(ctx context.Context, metadata *C.Metadata) (C.PacketConn, error) {
-	if !C.IsLatencyTestContext(ctx) {
-		f.markTrafficUsed(ctx)
-	}
-	proxy := f.findAliveProxy(true, true)
+	proxy := f.findAliveProxy(true)
 	pc, err := proxy.ListenPacketContext(ctx, metadata)
 	if err == nil {
 		pc.AppendToChains(f)
@@ -92,13 +68,13 @@ func (f *Fallback) SupportUDP() bool {
 		return false
 	}
 
-	proxy := f.findAliveProxy(false, true)
+	proxy := f.findAliveProxy(false)
 	return proxy.SupportUDP()
 }
 
 // IsL3Protocol implements C.ProxyAdapter
 func (f *Fallback) IsL3Protocol(metadata *C.Metadata) bool {
-	return f.findAliveProxy(false, true).IsL3Protocol(metadata)
+	return f.findAliveProxy(false).IsL3Protocol(metadata)
 }
 
 // MarshalJSON implements C.ProxyAdapter
@@ -107,17 +83,13 @@ func (f *Fallback) MarshalJSON() ([]byte, error) {
 	for _, proxy := range f.GetProxies(false) {
 		all = append(all, proxy.Name())
 	}
-	nowName := f.Now()
-	f.selectedMu.RLock()
-	selected := f.selected
-	f.selectedMu.RUnlock()
 	return json.Marshal(map[string]any{
 		"type":           f.Type().String(),
-		"now":            nowName,
+		"now":            f.Now(),
 		"all":            all,
 		"testUrl":        f.testUrl,
 		"expectedStatus": f.expectedStatus,
-		"fixed":          selected,
+		"fixed":          f.selected,
 		"hidden":         f.Hidden(),
 		"icon":           f.Icon(),
 		"emptyFallback":  f.EmptyFallback().Name(),
@@ -126,36 +98,29 @@ func (f *Fallback) MarshalJSON() ([]byte, error) {
 
 // Unwrap implements C.ProxyAdapter
 func (f *Fallback) Unwrap(metadata *C.Metadata, touch bool) C.Proxy {
-	proxy := f.findAliveProxy(touch, true)
+	proxy := f.findAliveProxy(touch)
 	return proxy
 }
 
-func (f *Fallback) findAliveProxy(touch bool, clearDeadSelected bool) C.Proxy {
+func (f *Fallback) findAliveProxy(touch bool) C.Proxy {
 	proxies := f.GetProxies(touch)
-	f.selectedMu.RLock()
-	selected := f.selected
-	f.selectedMu.RUnlock()
 	for _, proxy := range proxies {
-		if len(selected) == 0 {
+		if len(f.selected) == 0 {
 			if proxy.AliveForTestUrl(f.testUrl) {
 				return proxy
 			}
 		} else {
-			if proxy.Name() == selected {
+			if proxy.Name() == f.selected {
 				if proxy.AliveForTestUrl(f.testUrl) {
 					return proxy
-				} else if clearDeadSelected {
-					f.selectedMu.Lock()
-					if f.selected == selected {
-						f.selected = ""
-					}
-					f.selectedMu.Unlock()
+				} else {
+					f.selected = ""
 				}
 			}
 		}
 	}
 
-	if selected != "" {
+	if f.selected != "" {
 		if proxy := firstAliveProxy(proxies, f.testUrl); proxy != nil {
 			return proxy
 		}
@@ -177,9 +142,7 @@ func (f *Fallback) Set(name string) error {
 		return errors.New("proxy not exist")
 	}
 
-	f.selectedMu.Lock()
 	f.selected = name
-	f.selectedMu.Unlock()
 	if !p.AliveForTestUrl(f.testUrl) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(5000))
 		defer cancel()
@@ -191,9 +154,7 @@ func (f *Fallback) Set(name string) error {
 }
 
 func (f *Fallback) ForceSet(name string) {
-	f.selectedMu.Lock()
 	f.selected = name
-	f.selectedMu.Unlock()
 }
 
 func (f *Fallback) Providers() []P.ProxyProvider {
@@ -223,17 +184,4 @@ func NewFallback(option GroupCommonOption, fallbackOption FallbackOption, emptyF
 		testUrl:        option.URL,
 		expectedStatus: option.ExpectedStatus,
 	}, nil
-}
-
-func (f *Fallback) healthCheck() {
-	timeout := time.Duration(f.GroupBase.testTimeout) * time.Millisecond
-	roundTimeout := roundBudget(len(f.GetProxies(false)), timeout)
-	ctx, cancel := context.WithTimeout(context.Background(), roundTimeout)
-	defer cancel()
-	_, _ = f.HealthCheckContext(ctx)
-}
-
-// HealthCheckContext refreshes all candidates, including currently unselected ones.
-func (f *Fallback) HealthCheckContext(ctx context.Context) (map[string]uint16, error) {
-	return f.GroupBase.runHealthCheckContext(ctx, f, f, f.testUrl, f.expectedStatus, nil, false)
 }

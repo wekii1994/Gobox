@@ -320,8 +320,6 @@ enum ActionMethod {
   cancelLocalPing,
   startTraceroute,
   cancelTraceroute,
-  getFailoverStats,
-  resetFailoverStats,
   parseNodes,
   registerWarp,
   testNode,

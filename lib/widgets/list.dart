@@ -343,9 +343,7 @@ class ListItem<T> extends StatelessWidget implements HasLeadingWidget {
       trailing: context.resolveIconWidget(trailing ?? this.trailing),
       contentPadding: padding,
     );
-    if (disableSplash &&
-        utils.getViewMode(MediaQuery.sizeOf(context).width) ==
-            ViewMode.mobile) {
+    if (disableSplash && utils.isMobileLayout(context)) {
       return Theme(
         data: Theme.of(context).copyWith(
           splashColor: Colors.transparent,

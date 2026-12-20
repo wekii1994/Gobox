@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:gobox/common/common.dart';
 import 'package:gobox/enum/enum.dart';
 import 'package:gobox/models/models.dart';
+import 'package:gobox/providers/config.dart';
 import 'package:gobox/state.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/scheduler.dart';
@@ -318,7 +319,7 @@ class ViewSize extends _$ViewSize with AutoDisposeNotifierMixin {
     globalState.appState = globalState.appState.copyWith(viewSize: value);
   }
 
-  ViewMode get viewMode => utils.getViewMode(state.width);
+  ViewMode get viewMode => utils.getViewMode(state.width * utils.activePageScale);
 
   bool get isMobileView => viewMode == ViewMode.mobile;
 }
@@ -333,7 +334,11 @@ ViewMode viewMode(Ref ref) {
   if (globalState.isAndroidTV) {
     return ViewMode.mobile;
   }
-  return utils.getViewMode(ref.watch(viewWidthProvider));
+  final viewWidth = ref.watch(viewWidthProvider);
+  final pageScale = ref.watch(
+    themeSettingProvider.select((state) => state.pageScale),
+  );
+  return utils.getViewMode(viewWidth * utils.normalizePageScale(pageScale));
 }
 
 @riverpod

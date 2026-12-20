@@ -147,6 +147,7 @@ func closeStaleWireGuard(p cProxy.Proxy) {
 	}
 	_ = p.Adapter().Close()
 }
+
 func closeIdleOutbound(p cProxy.Proxy) {
 	if closer, ok := p.Adapter().(outbound.IdleCloser); ok {
 		closer.CloseIdle()

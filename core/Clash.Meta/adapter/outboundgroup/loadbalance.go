@@ -120,28 +120,21 @@ func jumpHash(key uint64, buckets int32) int32 {
 
 // DialContext implements C.ProxyAdapter
 func (lb *LoadBalance) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Conn, err error) {
-	isLatencyProbe := C.IsLatencyTestContext(ctx)
 	proxy := lb.Unwrap(metadata, true)
 	c, err = proxy.DialContext(ctx, metadata)
 
 	if err == nil {
 		c.AppendToChains(lb)
-		if !isLatencyProbe && !N.NeedHandshake(c) {
-			lb.onDialSuccess()
-		}
-	} else if !isLatencyProbe {
-		lb.onDialFailed(proxy.Type(), metadata, err, lb.healthCheck)
+	} else {
+		lb.onDialFailed(proxy.Type(), err, lb.healthCheck)
 	}
 
 	if N.NeedHandshake(c) {
 		c = callback.NewFirstWriteCallBackConn(c, func(err error) {
-			if isLatencyProbe {
-				return
-			}
 			if err == nil {
 				lb.onDialSuccess()
 			} else {
-				lb.onDialFailed(proxy.Type(), metadata, err, lb.healthCheck)
+				lb.onDialFailed(proxy.Type(), err, lb.healthCheck)
 			}
 		})
 	}
@@ -290,10 +283,6 @@ func (lb *LoadBalance) Proxies() []C.Proxy {
 
 func (lb *LoadBalance) Now() string {
 	return ""
-}
-
-func (lb *LoadBalance) TestURL() string {
-	return lb.testUrl
 }
 
 func NewLoadBalance(option GroupCommonOption, loadBalanceOption LoadBalanceOption, emptyFallback C.Proxy, providers []P.ProxyProvider) (lb *LoadBalance, err error) {

@@ -102,7 +102,7 @@ class MessageManagerState extends State<MessageManager> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final isMobile = utils.getViewMode(size.width) == ViewMode.mobile;
+    final isMobile = utils.isMobileLayout(context);
     final paddingTop = MediaQuery.paddingOf(context).top;
     final top = isMobile
         ? (paddingTop > size.height * 0.3 ? 20.0 : paddingTop) + 8

@@ -419,8 +419,6 @@ const _$ActionMethodEnumMap = {
   ActionMethod.cancelLocalPing: 'cancelLocalPing',
   ActionMethod.startTraceroute: 'startTraceroute',
   ActionMethod.cancelTraceroute: 'cancelTraceroute',
-  ActionMethod.getFailoverStats: 'getFailoverStats',
-  ActionMethod.resetFailoverStats: 'resetFailoverStats',
   ActionMethod.parseNodes: 'parseNodes',
   ActionMethod.registerWarp: 'registerWarp',
   ActionMethod.testNode: 'testNode',

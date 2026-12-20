@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/constant"
@@ -169,7 +168,10 @@ func scheduleGroupRecheck() {
 		return
 	}
 	groupRecheckTimer = time.AfterFunc(groupRecheckDelay, func() {
-		if isGroupNotificationPushEnabled() {
+		delayPushLock.Lock()
+		enabled := delayPushEnabledLocked()
+		delayPushLock.Unlock()
+		if enabled {
 			checkGroupsChanged()
 		}
 	})
@@ -192,23 +194,6 @@ func isGroupPushEnabled() bool {
 	return enabled
 }
 
-var androidScreenOn atomic.Bool
-
-func init() {
-	androidScreenOn.Store(true)
-}
-
-func handleSetScreenState(on bool) {
-	androidScreenOn.Store(on)
-	if on {
-		flushPendingGroupsChanged()
-	}
-}
-
-func isGroupNotificationPushEnabled() bool {
-	return isGroupPushEnabled() || (patchForAndroid && androidScreenOn.Load())
-}
-
 func currentGroupsChangeSeq() uint64 {
 	groupNowsLock.Lock()
 	seq := groupsChangeSeq
@@ -217,11 +202,10 @@ func currentGroupsChangeSeq() uint64 {
 }
 
 func notifyGroupsChanged() {
-	enabled := isGroupNotificationPushEnabled()
+	enabled := isGroupPushEnabled()
 	groupNowsLock.Lock()
 	groupsChangeSeq++
 	if lastGroupNows == nil {
-		groupsChangedSent = true
 		groupNowsLock.Unlock()
 		return
 	}
@@ -240,13 +224,13 @@ func notifyGroupsChanged() {
 	groupNowsLock.Unlock()
 	if shouldSend {
 		sendMessage(Message{Type: GroupsChangedMessage})
-	} else if markedPending && isGroupNotificationPushEnabled() {
+	} else if markedPending && isGroupPushEnabled() {
 		flushPendingGroupsChanged()
 	}
 }
 
 func flushPendingGroupsChanged() {
-	if !isGroupNotificationPushEnabled() {
+	if !isGroupPushEnabled() {
 		return
 	}
 	groupNowsLock.Lock()
@@ -266,7 +250,7 @@ func rememberGroupNows(nows map[string]string) {
 }
 
 func rememberGroupNowsAt(nows map[string]string, seq uint64, checkSeq bool) {
-	enabled := isGroupNotificationPushEnabled()
+	enabled := isGroupPushEnabled()
 	groupNowsLock.Lock()
 	lastGroupNows = nows
 	groupsChangedSent = false
@@ -284,7 +268,7 @@ func rememberGroupNowsAt(nows map[string]string, seq uint64, checkSeq bool) {
 	groupNowsLock.Unlock()
 	if shouldSend {
 		sendMessage(Message{Type: GroupsChangedMessage})
-	} else if stale && isGroupNotificationPushEnabled() {
+	} else if stale && isGroupPushEnabled() {
 		flushPendingGroupsChanged()
 	}
 }
