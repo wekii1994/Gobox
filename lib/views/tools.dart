@@ -19,6 +19,7 @@ import 'package:gobox/views/config/sniffer.dart';
 import 'package:gobox/views/config/tunnel.dart';
 import 'package:gobox/views/connection/connections.dart';
 import 'package:gobox/views/hotkey.dart';
+import 'package:gobox/views/logs.dart';
 import 'package:gobox/views/other_setting.dart';
 import 'package:gobox/views/profiles/scripts.dart';
 import 'package:gobox/views/resources.dart';
@@ -192,6 +193,9 @@ class _ToolViewState extends ConsumerState<ToolsView> {
   Widget _buildNavigationPage(NavigationItem navigationItem) {
     if (navigationItem.label == PageLabel.connections) {
       return const ConnectionsView(respectCurrentPage: false);
+    }
+    if (navigationItem.label == PageLabel.logs) {
+      return const LogsView(respectCurrentPage: false);
     }
     return navigationItem.builder(context);
   }
