@@ -279,61 +279,12 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m110(count) =>
       "${Intl.plural(count, one: 'год', few: 'года', many: 'лет', other: 'лет')}";
-
-  static String _goboxManagedBundled(version) => "Встроенная $version";
-  static String _goboxManagedSynced(version) => "Из источника $version";
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "pageScale": MessageLookupByLibrary.simpleMessage("Масштаб страницы"),
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
-      "Масштабирование всех элементов интерфейса (60% - 120%)",
+      "Масштабирование всех элементов интерфейса",
     ),
-    "failoverStats": MessageLookupByLibrary.simpleMessage(
-      "Статистика переключений",
-    ),
-    "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
-      "Отслеживание автоматических переключений узлов",
-    ),
-    "failoverStatsRefresh": MessageLookupByLibrary.simpleMessage("Обновить"),
-    "failoverStatsClear": MessageLookupByLibrary.simpleMessage(
-      "Очистить статистику",
-    ),
-    "failoverStatsClearTitle": MessageLookupByLibrary.simpleMessage(
-      "Очистить статистику переключений",
-    ),
-    "failoverStatsClearConfirm": MessageLookupByLibrary.simpleMessage(
-      "Вы уверены, что хотите очистить все счётчики и историю переключений? Это действие нельзя отменить.",
-    ),
-    "failoverStatsNote": MessageLookupByLibrary.simpleMessage(
-      "Фиксирует реальные срабатывания пассивного обнаружения сбоев и быстрого переключения.",
-    ),
-    "failoverStatsLoadError": MessageLookupByLibrary.simpleMessage(
-      "Не удалось загрузить статистику переключений. Нажмите обновить для повтора.",
-    ),
-    "failoverStatsToday": MessageLookupByLibrary.simpleMessage("Сегодня"),
-    "failoverStatsTotal": MessageLookupByLibrary.simpleMessage("Всего"),
-    "failoverStatsHistory": MessageLookupByLibrary.simpleMessage(
-      "История переключений",
-    ),
-    "failoverStatsEmpty": MessageLookupByLibrary.simpleMessage(
-      "Записей о переключениях пока нет",
-    ),
-    "failoverStatsEmptyDesc": MessageLookupByLibrary.simpleMessage(
-      "При критическом сбое или серии таймаутов узел переключится автоматически и появится здесь",
-    ),
-    "managedVersion": MessageLookupByLibrary.simpleMessage("Версия"),
-    "managedBundled": _goboxManagedBundled,
-    "managedSynced": _goboxManagedSynced,
-    "syncFromUpstream": MessageLookupByLibrary.simpleMessage(
-      "Синхронизировать с источником",
-    ),
-    "managedSyncTip": MessageLookupByLibrary.simpleMessage(
-      "Загрузить последнюю версию скрипта и пересоздать все объединённые подписки?",
-    ),
-    "managedRestoreTip": MessageLookupByLibrary.simpleMessage(
-      "Вернуть встроенный скрипт и пересоздать все объединённые подписки?",
-    ),
-    "managedUpToDate": MessageLookupByLibrary.simpleMessage("Уже последняя версия"),
 
     "about": MessageLookupByLibrary.simpleMessage("О программе"),
     "accessControl": MessageLookupByLibrary.simpleMessage(

@@ -9,18 +9,13 @@
 
 **Gobox 是基于 Mihomo 内核的多平台网络分流与 DNS 调试工具。更专注于极致的用户体验，为长期稳定运行而生，轻量省资源，且不收集任何数据。**
 
-Gobox 取自 Better Network Toolbox。项目已通过 SignPath 开源基金会的人工审核安全溯源，Windows 版使用 OV 代码签名证书。
+Gobox 基于 [Bettbox](https://github.com/appshubcc/Bettbox)（源自 [FlClash](https://github.com/chen08209/FlClash)）与 [Mihomo](https://github.com/MetaCubeX/mihomo) 内核定制维护。当前仓库自动化 CI 仅构建与发布 **Android arm64-v8a** 安装包。
 
 [![Latest Release](https://img.shields.io/github/v/release/wekii1994/Gobox?style=for-the-badge&logo=github&color=238636&label=Release)](https://github.com/wekii1994/Gobox/releases/latest) [![Core](https://img.shields.io/github/v/release/MetaCubeX/mihomo?style=for-the-badge&logo=go&logoColor=white&color=8A2BE2&label=Mihomo)](https://github.com/MetaCubeX/mihomo/releases/latest)
 
 <p align="center">
   <img src="snapshots/home.jpg" alt="Gobox" />
 </p>
-
----
-### ✈️ Telegram 社区交流
-
-[![Telegram Group](https://img.shields.io/badge/Gobox-Chat-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/bettbox_chat) [![Telegram Channel](https://img.shields.io/badge/Gobox-Channel-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/appshub_channel)
 
 ---
 ## 🚀 核心特性
@@ -42,20 +37,10 @@ Gobox 取自 Better Network Toolbox。项目已通过 SignPath 开源基金会�
 ---
 ## 🛠️ 安装与下载
 
-请前往 **[[Releases]](https://github.com/wekii1994/Gobox/releases)** 页面下载最新适合您平台和系统的安装包：
+请前往 **[[Releases]](https://github.com/wekii1994/Gobox/releases)** 页面下载最新构建产物：
 
-* **桌面端支持**: 
-  * **Windows 8.1+:** (x64 / arm64)
-  * **Linux Kernel 5.4+:** (x64 / arm64)
-  * **macOS 12.0+:** (Intel / Apple Silicon)
-* **移动端及其他**: 
-  * **Android 8.0+:** (ARMv8 / ARMv7 / x86_64 / Universal) 
-  * **Android TV:** 完整大屏适配，可选 ARMv7 32位版本
-  * **鸿蒙 NEXT:** 可配合 [[卓易通]](https://harmonyos.cool/android-app) 稳定使用
-
-**Linux社区维护包:**<br>
-* **ArchLinux:** <code>yay -S bettbox-bin</code> 或 <code>paru -S bettbox-bin</code> (由 [lyj404](https://github.com/lyj404/bettbox-aur) 维护)<br>
-* **AMD64=v1 (兼容版):** <code>yay -S bettbox-compatible-bin</code> 或 <code>paru -S bettbox-compatible-bin</code> (由 [VillagerTom](https://github.com/VillagerTom) 维护)
+* **当前正式发布**：**Android arm64-v8a**（`Gobox-<version>-android-arm64-v8a.apk` 及 `sha256sums.txt`）
+* **源码兼容性**：项目保留上游 Bettbox 的多平台源码结构，但本仓库 CI 目前仅启用 Android arm64-v8a 构建与发布。
 
 ---
 ## 💡 常见问题
@@ -63,7 +48,7 @@ Gobox 取自 Better Network Toolbox。项目已通过 SignPath 开源基金会�
 1. **安装环境与兼容版本**：
    - 安卓端设备请检查是否授予了充足的后台运行权限，系统需满足 Android 8.0+。
    - 桌面端老旧硬件请根据 CPU 指令集架构选择对应的 Compatible 兼容版本。
-   - 安全相关：Gobox 全流程开源透明，代码已通过 SignPath 权威安全审计，零隐私收集。
+   - 安全相关：Gobox 保持开源构建，下载后请对照 Release 附件中的 `sha256sums.txt` 校验完整性。本仓库分支不继承上游 SignPath 审计背书或 Windows OV 签名证书。
 
 2. **桌面端权限与 TUN**：
    - Windows 端管理员权限安装包已内置处理，日常使用无需手动再次授权。
@@ -111,47 +96,9 @@ const Compatible_With_Gobox = {
 * 未声明 `policyGroupOptions` 或名称不匹配时，所有开关将平铺展示。
 
 ---
-### 🛩️ 推荐服务
-
-<table>
-<tbody>
-<tr>
-<td width="180"><a href=" 🔗  https://api.muteki.site/register?aff=BETTBOX"><img src="https://raw.githubusercontent.com/sub-store-org/Sub-Store/master/assets/banners/MaruCode.jpg" alt="MaruCode" width="150"></a></td>
-<td><a href=" 🔗  https://api.muteki.site/register?aff=BETTBOX">MaruCode</a> 是一家偶尔做做慈善的小破站 API，自营号池，不搞充值营销套路，主要提供 Codex、Claude Code、GPT Image-2 等主流模型，支持 WebSocket 协议，明码标价(Codex 0.3x, CC 1.7x)，透明汇率(1:1)，<a href="https://api.muteki.site/register?aff=BETTBOX">新用户注册</a></td>
-</tr>
-</tbody>
-</table>
-
---------------------------------
-#### IEPL 专线  〢  [百变小樱](https://www.bbxy01.com/v2/register?code=c09R)  〢  [白月光](https://www.sibker.com/register?invite_code=YZq6L5zd)  〢  [Ytoo](https://y-too.net/aff.php?aff=10354)
---------------------------------
-#### 低价 直连  〢  [良心云](https://xn--9kqz23b19z.com/#/register?code=VTnrQYAj)  〢  [吹雪云](https://xn--9kqs1lo79d.com/#/register?code=skKMTab7)  〢  [一分](https://xn--4gqx1hgtfdmt.com/#/register?code=AuCiXprV) 
---------------------------------
-#### 百变小樱专享68折优惠码：bettbox68 ，参见：[相关介绍](https://t.me/appshub_channel/381)
-
-**简评** : ❚ ❚ 以上链接基本为自用或 TG 群组讨论推荐，此处仅做 AFF 展示（注：通过链接购买第三方服务，开发者可获得少量佣金支持），这并不代表对其服务作出承诺或保证。请自行甄别并合理选择。
-
----
-### ☕ 赞助支持
-
-**如果您觉得这个项目对您有所帮助，也可通过以下方式赞助开发或使用 [推荐链接](https://github.com/wekii1994/Gobox#%EF%B8%8F-%E6%8E%A8%E8%8D%90%E6%9C%8D%E5%8A%A1)：**
-
-* TRON (TRC-20)： <code>TCkTtZfF2WrciZLaJj3e1aqrh3zdTnCkDa</code>
-* Bitcoin： <code>bc1qu950cl6035qvllmzk6cfw3l30j2lg3cq9n6g6h</code>
-
----
 ## ❤️ 致谢
 
-<table>
-  <tr>
-    <td>
-      <img alt="SignPath" src="https://signpath.org/assets/favicon-50x50.png" />
-    </td>
-    <td>
-    Free code signing on Windows provided by <a href="https://signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>
-    </td>
-  </tr>
-</table>
+* **[Bettbox](https://github.com/appshubcc/Bettbox)**（本仓库的上游基线项目，感谢原作者的持续迭代与贡献）
 
 * **[FlClash GUI](https://github.com/chen08209/FlClash)**（本项目起源于优秀的开源项目 FlClash，向原作者的开创性探索与贡献致敬）
 * **[Mihomo Core](https://github.com/MetaCubeX/mihomo)**（强大灵活的核心驱动）

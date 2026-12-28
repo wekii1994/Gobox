@@ -10,7 +10,6 @@ on:
 
 env:
   IS_STABLE: ${{ !contains(github.ref_name, '-pre') && !contains(github.ref_name, '-test') }}
-  IS_PRERELEASE: ${{ contains(github.ref_name, '-pre') || contains(github.ref_name, '-test') }}
   GRADLE_OPTS: -Dorg.gradle.vfs.watch=false
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   SENTRY_BACKEND: none
@@ -270,10 +269,7 @@ jobs:
             TAG_NAME="v${VER}"
           fi
           echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-          
-          VERSION=$(echo "$TAG_NAME" | sed 's/^v//')
-          base_version=$(echo "$VERSION" | sed 's/-pre[0-9]*.*//')
-          
+
           if [ -f "RELEASE_NOTES.md" ]; then
             awk '/^## .*历史版本/ {exit} {lines[++n]=$0} END {while (n>0 && lines[n]~/^[[:space:]]*(---)?[[:space:]]*$/) n--; for (i=1;i<=n;i++) print lines[i]}' RELEASE_NOTES.md > release.md
           else

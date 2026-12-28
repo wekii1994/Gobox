@@ -257,49 +257,12 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m109(label) => "${label}必须为 URL";
 
   static String m110(count) => "${Intl.plural(count, other: '年')}";
-
-  static String _goboxManagedBundled(version) => "内置 $version";
-  static String _goboxManagedSynced(version) => "上游 $version";
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "pageScale": MessageLookupByLibrary.simpleMessage("页面缩放"),
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
-      "整体界面元素缩放（60% - 120%）",
+      "整体界面元素缩放",
     ),
-    "failoverStats": MessageLookupByLibrary.simpleMessage("故障转移统计"),
-    "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
-      "记录策略组被动故障感知与秒级无感故障转移数据",
-    ),
-    "failoverStatsRefresh": MessageLookupByLibrary.simpleMessage("刷新"),
-    "failoverStatsClear": MessageLookupByLibrary.simpleMessage("清空统计"),
-    "failoverStatsClearTitle": MessageLookupByLibrary.simpleMessage("清空故障转移统计"),
-    "failoverStatsClearConfirm": MessageLookupByLibrary.simpleMessage(
-      "确定要清空今日与累计转移计数及所有历史记录吗？此操作无法撤销。",
-    ),
-    "failoverStatsNote": MessageLookupByLibrary.simpleMessage(
-      "记录策略组被动故障感知（Passive Failure Detection）与秒级无感故障转移（Fast Failover）的实际触发数据。",
-    ),
-    "failoverStatsLoadError": MessageLookupByLibrary.simpleMessage(
-      "加载统计数据失败，请点击右上角刷新重试。",
-    ),
-    "failoverStatsToday": MessageLookupByLibrary.simpleMessage("今日触发"),
-    "failoverStatsTotal": MessageLookupByLibrary.simpleMessage("历史累计"),
-    "failoverStatsHistory": MessageLookupByLibrary.simpleMessage("转移历史"),
-    "failoverStatsEmpty": MessageLookupByLibrary.simpleMessage("暂无故障转移记录"),
-    "failoverStatsEmptyDesc": MessageLookupByLibrary.simpleMessage(
-      "当节点发生硬故障或连续拨号超时，系统将秒级自动切换并记录于此",
-    ),
-    "managedVersion": MessageLookupByLibrary.simpleMessage("版本信息"),
-    "managedBundled": _goboxManagedBundled,
-    "managedSynced": _goboxManagedSynced,
-    "syncFromUpstream": MessageLookupByLibrary.simpleMessage("从上游同步"),
-    "managedSyncTip": MessageLookupByLibrary.simpleMessage(
-      "将从上游下载最新脚本，并重新生成所有合并订阅",
-    ),
-    "managedRestoreTip": MessageLookupByLibrary.simpleMessage(
-      "恢复内置版本，并重新生成所有合并订阅",
-    ),
-    "managedUpToDate": MessageLookupByLibrary.simpleMessage("已是最新版本"),
 
     "about": MessageLookupByLibrary.simpleMessage("关于"),
     "accessControl": MessageLookupByLibrary.simpleMessage("分应用代理"),

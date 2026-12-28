@@ -396,12 +396,7 @@ class Request {
         final remoteVersion = location.split('/').last.trim();
         if (remoteVersion.isNotEmpty) {
           final version = globalState.packageInfo.version;
-          final compared = utils.compareVersions(
-            remoteVersion.startsWith('v')
-                ? remoteVersion.substring(1)
-                : remoteVersion,
-            version,
-          );
+          final compared = utils.compareVersions(remoteVersion, version);
           final hasUpdate =
               compared > 0 || (compared == 0 && globalState.isPreRelease);
           if (!hasUpdate) return null;

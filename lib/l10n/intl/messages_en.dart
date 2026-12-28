@@ -277,57 +277,12 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m110(count) =>
       "${Intl.plural(count, one: 'year', other: 'years')}";
-
-  static String _goboxManagedBundled(version) => "Built-in $version";
-  static String _goboxManagedSynced(version) => "Upstream $version";
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "pageScale": MessageLookupByLibrary.simpleMessage("Page scaling"),
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
-      "Scale overall interface elements (60% - 120%)",
+      "Scale overall interface elements",
     ),
-    "failoverStats": MessageLookupByLibrary.simpleMessage("Failover Statistics"),
-    "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
-      "Tracks automatic failovers from passive failure detection",
-    ),
-    "failoverStatsRefresh": MessageLookupByLibrary.simpleMessage("Refresh"),
-    "failoverStatsClear": MessageLookupByLibrary.simpleMessage(
-      "Clear Statistics",
-    ),
-    "failoverStatsClearTitle": MessageLookupByLibrary.simpleMessage(
-      "Clear Failover Statistics",
-    ),
-    "failoverStatsClearConfirm": MessageLookupByLibrary.simpleMessage(
-      "Are you sure you want to clear all failover counts and history records? This action cannot be undone.",
-    ),
-    "failoverStatsNote": MessageLookupByLibrary.simpleMessage(
-      "Tracks actual failover triggers from Passive Failure Detection & Fast Failover.",
-    ),
-    "failoverStatsLoadError": MessageLookupByLibrary.simpleMessage(
-      "Failed to load failover statistics. Tap refresh to retry.",
-    ),
-    "failoverStatsToday": MessageLookupByLibrary.simpleMessage("Today"),
-    "failoverStatsTotal": MessageLookupByLibrary.simpleMessage("Total"),
-    "failoverStatsHistory": MessageLookupByLibrary.simpleMessage(
-      "Recent Failovers",
-    ),
-    "failoverStatsEmpty": MessageLookupByLibrary.simpleMessage(
-      "No failover records yet",
-    ),
-    "failoverStatsEmptyDesc": MessageLookupByLibrary.simpleMessage(
-      "When a node encounters a hard failure or timeout, it will auto-switch and appear here",
-    ),
-    "managedVersion": MessageLookupByLibrary.simpleMessage("Version"),
-    "managedBundled": _goboxManagedBundled,
-    "managedSynced": _goboxManagedSynced,
-    "syncFromUpstream": MessageLookupByLibrary.simpleMessage("Sync from upstream"),
-    "managedSyncTip": MessageLookupByLibrary.simpleMessage(
-      "Download the latest script from upstream and regenerate all merged subscriptions?",
-    ),
-    "managedRestoreTip": MessageLookupByLibrary.simpleMessage(
-      "Restore the built-in script and regenerate all merged subscriptions?",
-    ),
-    "managedUpToDate": MessageLookupByLibrary.simpleMessage("Already up to date"),
 
     "about": MessageLookupByLibrary.simpleMessage("About"),
     "accessControl": MessageLookupByLibrary.simpleMessage("Access Control"),

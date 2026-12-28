@@ -170,136 +170,6 @@ class AppLocalizations {
     );
   }
 
-  /// `Failover Statistics`
-  String get failoverStats {
-    return Intl.message(
-      'Failover Statistics',
-      name: 'failoverStats',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Tracks automatic failovers from passive failure detection`
-  String get toolFailoverStatsDesc {
-    return Intl.message(
-      'Tracks automatic failovers from passive failure detection',
-      name: 'toolFailoverStatsDesc',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Refresh`
-  String get failoverStatsRefresh {
-    return Intl.message(
-      'Refresh',
-      name: 'failoverStatsRefresh',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Clear Statistics`
-  String get failoverStatsClear {
-    return Intl.message(
-      'Clear Statistics',
-      name: 'failoverStatsClear',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Clear Failover Statistics`
-  String get failoverStatsClearTitle {
-    return Intl.message(
-      'Clear Failover Statistics',
-      name: 'failoverStatsClearTitle',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Are you sure you want to clear all failover counts and history records? This action cannot be undone.`
-  String get failoverStatsClearConfirm {
-    return Intl.message(
-      'Are you sure you want to clear all failover counts and history records? This action cannot be undone.',
-      name: 'failoverStatsClearConfirm',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Tracks actual failover triggers from Passive Failure Detection & Fast Failover.`
-  String get failoverStatsNote {
-    return Intl.message(
-      'Tracks actual failover triggers from Passive Failure Detection & Fast Failover.',
-      name: 'failoverStatsNote',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Failed to load failover statistics. Tap refresh to retry.`
-  String get failoverStatsLoadError {
-    return Intl.message(
-      'Failed to load failover statistics. Tap refresh to retry.',
-      name: 'failoverStatsLoadError',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Today`
-  String get failoverStatsToday {
-    return Intl.message(
-      'Today',
-      name: 'failoverStatsToday',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Total`
-  String get failoverStatsTotal {
-    return Intl.message(
-      'Total',
-      name: 'failoverStatsTotal',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Recent Failovers`
-  String get failoverStatsHistory {
-    return Intl.message(
-      'Recent Failovers',
-      name: 'failoverStatsHistory',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `No failover records yet`
-  String get failoverStatsEmpty {
-    return Intl.message(
-      'No failover records yet',
-      name: 'failoverStatsEmpty',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `When a node encounters a hard failure or timeout, it will auto-switch and appear here`
-  String get failoverStatsEmptyDesc {
-    return Intl.message(
-      'When a node encounters a hard failure or timeout, it will auto-switch and appear here',
-      name: 'failoverStatsEmptyDesc',
-      desc: '',
-      args: [],
-    );
-  }
-
   /// `Traffic Usage`
   String get trafficUsage {
     return Intl.message(
@@ -5990,10 +5860,10 @@ class AppLocalizations {
     return Intl.message('Page scaling', name: 'pageScale', desc: '', args: []);
   }
 
-  /// `Scale overall interface elements (60% - 120%)`
+  /// `Scale overall interface elements`
   String get pageScaleDesc {
     return Intl.message(
-      'Scale overall interface elements (60% - 120%)',
+      'Scale overall interface elements',
       name: 'pageScaleDesc',
       desc: '',
       args: [],
@@ -11369,40 +11239,6 @@ class AppLocalizations {
     );
   }
 
-  /// `Version`
-  String get managedVersion {
-    return Intl.message('Version', name: 'managedVersion', desc: '', args: []);
-  }
-
-  /// `Built-in {version}`
-  String managedBundled(Object version) {
-    return Intl.message(
-      'Built-in $version',
-      name: 'managedBundled',
-      desc: '',
-      args: [version],
-    );
-  }
-
-  /// `Upstream {version}`
-  String managedSynced(Object version) {
-    return Intl.message(
-      'Upstream $version',
-      name: 'managedSynced',
-      desc: '',
-      args: [version],
-    );
-  }
-
-  /// `Sync from upstream`
-  String get syncFromUpstream {
-    return Intl.message(
-      'Sync from upstream',
-      name: 'syncFromUpstream',
-      desc: '',
-      args: [],
-    );
-  }
   /// `Restore built-in version`
   String get restoreBundled {
     return Intl.message(
@@ -11413,25 +11249,6 @@ class AppLocalizations {
     );
   }
 
-  /// `Download the latest script from upstream and regenerate all merged subscriptions?`
-  String get managedSyncTip {
-    return Intl.message(
-      'Download the latest script from upstream and regenerate all merged subscriptions?',
-      name: 'managedSyncTip',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Restore the built-in script and regenerate all merged subscriptions?`
-  String get managedRestoreTip {
-    return Intl.message(
-      'Restore the built-in script and regenerate all merged subscriptions?',
-      name: 'managedRestoreTip',
-      desc: '',
-      args: [],
-    );
-  }
   /// `Last generated`
   String get lastGenerated {
     return Intl.message(
@@ -11537,15 +11354,6 @@ class AppLocalizations {
     );
   }
 
-  /// `Already up to date`
-  String get managedUpToDate {
-    return Intl.message(
-      'Already up to date',
-      name: 'managedUpToDate',
-      desc: '',
-      args: [],
-    );
-  }
   /// `Subscription link`
   String get bundleAddUrl {
     return Intl.message(

@@ -603,21 +603,6 @@ data object VpnPlugin {
         ensureSpeedTicker()
     }
 
-    fun updateNotificationIcon() {
-        scope.launch {
-            runCatching {
-                val context = GoboxApplication.getAppContext()
-                val notificationManager = context.getSystemService(android.app.NotificationManager::class.java)
-                notificationManager?.cancel(GlobalState.NOTIFICATION_ID)
-                (goBoxService as? GoboxService)?.resetNotificationBuilder()
-                (goBoxService as? GoboxVpnService)?.resetNotificationBuilder()
-                goBoxService?.startForeground()
-            }.onFailure {
-                android.util.Log.e("VpnPlugin", "updateNotificationIcon error: ${it.message}")
-            }
-        }
-    }
-
     fun handleUpdateNotificationSpeed(profileName: String, speedInfo: String) {
         if (profileName != GlobalState.currentProfileName ||
             !GlobalState.isSpeedNotificationEnabled

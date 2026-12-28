@@ -751,7 +751,7 @@ class BuildCommand extends Command<void> {
   }
 
   Future<void> _setLinuxCoreSetuid() async {
-    final coreFile = File('libclash/linux/BettboxCore');
+    final coreFile = File('libclash/linux/${Build.coreName}');
     if (!coreFile.existsSync()) return;
     try {
       await Process.run('chmod', ['0755', coreFile.path]);

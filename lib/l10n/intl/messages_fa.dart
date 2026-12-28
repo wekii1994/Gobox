@@ -272,54 +272,11 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m109(label) => "${label} باید یک URL معتبر باشد";
 
   static String m110(count) => "${Intl.plural(count, other: 'سال')}";
-
-  static String _goboxManagedBundled(version) => "داخلی $version";
-  static String _goboxManagedSynced(version) => "بالادستی $version";
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "pageScale": MessageLookupByLibrary.simpleMessage("مقیاس صفحه"),
     "pageScaleDesc": MessageLookupByLibrary.simpleMessage(
-      "تغییر مقیاس کلی عناصر رابط کاربری (60% - 120%)",
-    ),
-    "failoverStats": MessageLookupByLibrary.simpleMessage("آمار تغییر مسیر"),
-    "toolFailoverStatsDesc": MessageLookupByLibrary.simpleMessage(
-      "پیگیری تغییر مسیر خودکار سرورها",
-    ),
-    "failoverStatsRefresh": MessageLookupByLibrary.simpleMessage("بازخوانی"),
-    "failoverStatsClear": MessageLookupByLibrary.simpleMessage("پاک کردن آمار"),
-    "failoverStatsClearTitle": MessageLookupByLibrary.simpleMessage(
-      "پاک کردن آمار تغییر مسیر",
-    ),
-    "failoverStatsClearConfirm": MessageLookupByLibrary.simpleMessage(
-      "آیا از پاک کردن همه شمارنده‌ها و سابقه تغییر مسیر اطمینان دارید؟ این کار قابل بازگشت نیست.",
-    ),
-    "failoverStatsNote": MessageLookupByLibrary.simpleMessage(
-      "ثبت رخدادهای واقعی تشخیص خطای غیرفعال و تغییر مسیر سریع در گروه‌های پراکسی.",
-    ),
-    "failoverStatsLoadError": MessageLookupByLibrary.simpleMessage(
-      "بارگذاری آمار ناموفق بود. برای تلاش مجدد بازخوانی را بزنید.",
-    ),
-    "failoverStatsToday": MessageLookupByLibrary.simpleMessage("امروز"),
-    "failoverStatsTotal": MessageLookupByLibrary.simpleMessage("کل"),
-    "failoverStatsHistory": MessageLookupByLibrary.simpleMessage("سابقه تغییر مسیر"),
-    "failoverStatsEmpty": MessageLookupByLibrary.simpleMessage(
-      "هنوز هیچ سابقه تغییر مسیری ثبت نشده است",
-    ),
-    "failoverStatsEmptyDesc": MessageLookupByLibrary.simpleMessage(
-      "هنگام بروز خطای سخت یا وقفه اتصال پیاپی، گره به‌طور خودکار تغییر کرده و اینجا ثبت می‌شود",
-    ),
-    "managedVersion": MessageLookupByLibrary.simpleMessage("اطلاعات نسخه"),
-    "managedBundled": _goboxManagedBundled,
-    "managedSynced": _goboxManagedSynced,
-    "syncFromUpstream": MessageLookupByLibrary.simpleMessage("همگام‌سازی از بالادست"),
-    "managedSyncTip": MessageLookupByLibrary.simpleMessage(
-      "آخرین اسکریپت از بالادست دانلود و همه اشتراک‌های ادغام‌شده دوباره ساخته شوند؟",
-    ),
-    "managedRestoreTip": MessageLookupByLibrary.simpleMessage(
-      "اسکریپت داخلی بازگردانی و همه اشتراک‌های ادغام‌شده دوباره ساخته شوند؟",
-    ),
-    "managedUpToDate": MessageLookupByLibrary.simpleMessage(
-      "در حال حاضر به‌روز است",
+      "تغییر مقیاس کلی عناصر رابط کاربری",
     ),
 
     "about": MessageLookupByLibrary.simpleMessage("درباره"),
