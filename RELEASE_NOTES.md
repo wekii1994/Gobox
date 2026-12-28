@@ -1,37 +1,25 @@
-## 🚀 Gobox v1.20.6-1 更新说明
+## 🚀 Gobox v1.20.6-2 更新说明
 
-本版本同步合并上游 Bettbox 官方正式版 `v1.20.6`（`95850991`）全部更新，并将 Gobox 专属调整完整适配至上游重组后的 Go 核心包与 UI 架构。
+本版本在 `v1.20.6-1` 同步上游 Bettbox `v1.20.6` 的基础上，完成全仓库精简清理与核心配置补丁对齐，降低后续同步冲突并消除对第三方订阅测活的隐式干预：
 
-### 🌟 同步上游正式版 v1.20.6 新特性
-1. **核心包重组与网络性能增强**
-   - 升级 Mihomo 内核、`sing-tun`、`mipstack`、`naiveproxy-go`、`sing-mux` 等依赖，将 `core/` 拆分为 `overlay`、`platform`、`profile`、`state`、`tun` 等子包。
-   - 默认 TUN 拥塞控制调整为 `bbr3`；优化 TUN/协议转发性能、代理 URI 解析、延迟排名与容差策略，修复重启后 `SmartPick` 选路与禁用策略组问题，删除节点时自动清理关联路由规则。
-   - 后台状态下暂停核心推送，优化仪表盘刷新与日志流渲染、卡片与 Emoji 文本绘制性能。
-2. **Android 与交互体验改进**
-   - 新增 Android VPN 底层网络（`UnderlyingNetworkMode`）跟踪与离线兜底切换处理。
-   - 升级备份与恢复兼容逻辑（数据目录内暂存恢复，降低跨目录失败风险）；强化并精简桌面端 Helper 服务。
-   - 统一仪表盘卡片布局、合并仪表盘网络选项面板、分组整理设置页、新增大号流量用量卡片与核心状态计数，支持测速 URL HTTPS 开关、更新下载进度显示、扩展流量统计保留周期与卡片防拉伸等优化。
-
-### 🛠️ Gobox 同步适配与修复
-1. **Android 原生桥接对齐**
-   - 在 [GoboxVpnService.kt](android/app/src/main/kotlin/com/wekii/gobox/services/GoboxVpnService.kt) 与 [VpnPlugin.kt](android/app/src/main/kotlin/com/wekii/gobox/plugins/VpnPlugin.kt) 完整合入 `UnderlyingNetworkMode` 与 `clearEstablishedState()` / `cancelOfflineUnderlyingCheck()`，并统一将所有新增引用对齐为 `com.wekii.gobox`、`GoboxVpnService` 与 `goBoxService`。
-2. **核心补丁包适配与 CI 覆盖升级**
-   - 适配 `core/` 子包重组：将 `core/Clash.Meta/config/config.go` 的 `GlobalUA` 还原对齐 Mihomo 上游，将 Gobox 品牌 UA 迁入 `core/profile/patch.go` 的 `defaultGlobalUA`。
-   - 合并 `core/profile/patch.go` 中上游 `HealthCheckTimeout` 与 Gobox 的健康检查默认值/标量解析逻辑，移除 `core/profile/patch_test.go` 中已迁至 `core/tun/ipv6_test.go` 的重复 IPv6 用例。
-   - 更新 `.github/workflows/build.yaml` 测试命令覆盖重组后的 `core/` 子包（`overlay`、`platform`、`profile`、`state`、`tun`）。
-3. **Dart 包名与新增文件适配**
-   - 完成所有冲突文件及新增文件（`lib/widgets/app_update_dialog.dart`、`test/common/archive_test.dart`）的 `package:gobox/` 导入迁移。
-   - 完整保留 `pageScale`（`50%–120%`）全局缩放与移动端断点修正、兼容 `.gobox_marker` / `.bettbox_marker` 备份恢复、安全更新器 `sha256sums.txt` 校验、`BigInt` 版本号比较及 `disclaimerAccepted = true` 默认配置。
+### 🛠️ 核心与架构精简
+1. **内核配置补丁对齐上游 `v1.20.6`**
+   - 将 [core/profile/patch.go](core/profile/patch.go) 还原对齐上游 `v1.20.6`，仅保留品牌 UA（`defaultGlobalUA = "ClashMetaForAndroid/2.12.33 Gobox"`），移除 `expected-status: "200-204"`、`tolerance: 50`、`max-failed-times: 3`、`interval: 300` 等默认改写与相关解析辅助函数（恢复 Mihomo 原生默认行为，避免返回 `205`/`401` 等的测试端点误判失败）。
+   - 同步对齐 `core/profile/patch_test.go` 并移除 `core/profile/review_patch_test.go`。
+2. **清理无引用代码与多语言资源**
+   - 清理 7 份 ARB、`lib/l10n/l10n.dart` 与 `lib/l10n/intl/messages_*.dart` 中 20 个未引用键（13 个故障转移残留键与 7 个托管脚本残留键），并将 `pageScaleDesc` 改为不写死旧下限数字（原写 `60% - 120%`，实际为 `50% - 120%`）的通用描述。
+   - 移除 `VpnPlugin.kt` 未调用的 `updateNotificationIcon()`、`AppIdentity.isLite`、`request.dart` 重复剥离 `v` 前缀逻辑以及 `.github/workflows/build.yaml` 中未使用的 `IS_PRERELEASE` / `base_version`。
+3. **收窄清理范围与文档修正**
+   - 收窄 Windows 卸载与便携清理脚本（`inno_setup.iss`、`clean.bat`），移除对 `Bettbox` 网卡、注册表项、用户目录与协议的清理。
+   - 修复 `core/action_test.go` 无效 UTF-8 断言过宽问题，以及 `setup.dart` 中硬编码的 `BettboxCore`（改为 `Build.coreName`）。
+   - 更新 `README.md` 与 `SIGNING-POLICY.md` 以如实反映当前仅构建发布 Android `arm64-v8a` 的范围与上游署名。
 
 ---
 
 ## 📜 历史版本
 
+### 🚀 Gobox v1.20.6-1 更新说明
+- 同步合并上游 Bettbox 官方正式版 `v1.20.6`（`95850991`），完成 Android VPN 底层网络（`UnderlyingNetworkMode`）适配、`core/` 子包重组适配与 CI 覆盖升级。
+
 ### 🚀 Gobox v1.20.5-7 更新说明
-- 将代理内核与调度路径彻底对齐上游 Bettbox `v1.20.5`（移除被动故障检测与故障转移统计模块），并修复全局页面缩放（`pageScale`）在低倍率下的手机断点误判问题。
-
-### 🚀 Gobox v1.20.5-6 更新说明
-- 全链路健壮性审查与修复（`AppUpdater` sha256 校验与取消、`BigInt` 版本比较、`config.g.dart` 与 CI 签名验证脚本）。
-
-### 🚀 Gobox v1.20.5-5 更新说明
-- 将 Android 通知栏逻辑回退并对齐上游 `v1.20.5` 原版实现。
+- 将代理内核与调度路径彻底对齐上游 Bettbox `v1.20.5`，并修复全局页面缩放（`pageScale`）在低倍率下的手机断点误判问题。
