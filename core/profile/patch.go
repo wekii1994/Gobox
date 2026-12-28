@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net"
 	"net/url"
 	"path/filepath"
@@ -490,85 +489,6 @@ func combineExcludeFilter(target map[string]any, filter string) {
 	target["exclude-filter"] = filter
 }
 
-// parseYAMLInt extracts a non-negative or strictly positive integer from common decoded YAML/JSON scalar types.
-func parseYAMLInt(v any, allowZero bool) (int, bool) {
-	const maxInt = int(^uint(0) >> 1)
-	minVal := 1
-	if allowZero {
-		minVal = 0
-	}
-	switch value := v.(type) {
-	case int:
-		return value, value >= minVal
-	case int64:
-		if value < int64(minVal) || value > int64(maxInt) {
-			return 0, false
-		}
-		return int(value), true
-	case uint64:
-		if value < uint64(minVal) || value > uint64(maxInt) {
-			return 0, false
-		}
-		return int(value), true
-	case float64:
-		if math.IsNaN(value) || math.IsInf(value, 0) || math.Trunc(value) != value {
-			return 0, false
-		}
-		if value < float64(minVal) || value >= math.Ldexp(1, strconv.IntSize-1) {
-			return 0, false
-		}
-		return int(value), true
-	case json.Number:
-		parsed, err := value.Int64()
-		if err != nil || parsed < int64(minVal) || parsed > int64(maxInt) {
-			return 0, false
-		}
-		return int(parsed), true
-	case string:
-		parsed, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil || parsed < minVal {
-			return 0, false
-		}
-		return parsed, true
-	default:
-		return 0, false
-	}
-}
-
-// parsePositiveInt extracts a strictly positive integer from common decoded YAML scalar types.
-func parsePositiveInt(v any) (int, bool) {
-	return parseYAMLInt(v, false)
-}
-
-// parseNonNegativeInt extracts a non-negative integer from common decoded YAML scalar types.
-func parseNonNegativeInt(v any) (int, bool) {
-	return parseYAMLInt(v, true)
-}
-
-// defaultPositiveInt parses target[key] from common decoded YAML scalar types
-// and falls back when the field is absent or not a strictly positive integer.
-func defaultPositiveInt(target map[string]any, key string, fallback int) {
-	if val, ok := parsePositiveInt(target[key]); ok {
-		target[key] = val
-		return
-	}
-	target[key] = fallback
-}
-
-// Only supply a default when the policy is absent or blank. The downstream
-// decoder accepts numeric YAML status codes; keep explicit values for its
-// normal conversion and validation instead of silently replacing them.
-func defaultHealthCheckExpectedStatus(target map[string]any, fallback string) {
-	value, exists := target["expected-status"]
-	if !exists || value == nil {
-		target["expected-status"] = fallback
-		return
-	}
-	if status, ok := value.(string); ok && strings.TrimSpace(status) == "" {
-		target["expected-status"] = fallback
-	}
-}
-
 func patchProxyGroups(raw *config.RawConfig, params *PatchParams) bool {
 	if raw.ProxyGroup == nil {
 		return false
@@ -608,13 +528,6 @@ func patchProxyGroups(raw *config.RawConfig, params *PatchParams) bool {
 		}
 	}
 
-	const (
-		defaultTolerance           = 50
-		defaultHealthCheckInterval = 300
-		defaultExpectedStatus      = "200-204"
-		defaultMaxFailedTimes      = 3
-	)
-
 	hasFilteredEmpty := false
 	for _, group := range raw.ProxyGroup {
 		if group == nil {
@@ -637,42 +550,23 @@ func patchProxyGroups(raw *config.RawConfig, params *PatchParams) bool {
 		if params.HealthCheckTimeout != defaultHealthCheckTimeout && group["timeout"] == nil {
 			group["timeout"] = params.HealthCheckTimeout
 		}
-		groupType := ""
-		if t, ok := group["type"].(string); ok {
-			groupType = strings.ToLower(strings.TrimSpace(t))
+		switch tolerance := group["tolerance"].(type) {
+		case float64:
+			group["tolerance"] = int(tolerance)
+		case string:
+			if value, err := strconv.Atoi(strings.TrimSpace(tolerance)); err == nil {
+				group["tolerance"] = value
+			}
 		}
-
-		if groupType == "url-test" && params.TestTolerance != nil {
-			group["tolerance"] = *params.TestTolerance
-		} else if tolVal, ok := parseNonNegativeInt(group["tolerance"]); ok {
-			group["tolerance"] = tolVal
-		} else if groupType == "url-test" {
-			group["tolerance"] = defaultTolerance
-		}
-
-		if groupType == "url-test" || groupType == "fallback" || groupType == "load-balance" {
+		switch group["type"] {
+		case "url-test":
+			if params.TestTolerance != nil {
+				group["tolerance"] = *params.TestTolerance
+			}
+			fallthrough
+		case "fallback", "load-balance":
 			if params.TestInterval != nil {
 				group["interval"] = *params.TestInterval
-			} else {
-				defaultPositiveInt(group, "interval", defaultHealthCheckInterval)
-			}
-
-			defaultHealthCheckExpectedStatus(group, defaultExpectedStatus)
-			defaultPositiveInt(group, "max-failed-times", defaultMaxFailedTimes)
-		}
-	}
-
-	for _, provider := range raw.ProxyProvider {
-		if provider == nil {
-			continue
-		}
-		if hc, ok := provider["health-check"].(map[string]any); ok && hc != nil {
-			defaultHealthCheckExpectedStatus(hc, defaultExpectedStatus)
-			defaultPositiveInt(hc, "interval", defaultHealthCheckInterval)
-			if params.HealthCheckTimeout != defaultHealthCheckTimeout {
-				if timeout, exist := hc["timeout"]; !exist || timeout == nil {
-					hc["timeout"] = params.HealthCheckTimeout
-				}
 			}
 		}
 	}
