@@ -28,6 +28,7 @@ import com.wekii.gobox.GoboxApplication
 import com.wekii.gobox.GlobalState
 import com.wekii.gobox.MainActivity
 import com.wekii.gobox.R
+import com.wekii.gobox.core.Core
 import com.wekii.gobox.extensions.awaitResult
 import com.wekii.gobox.extensions.getActionIntent
 import com.wekii.gobox.models.Package
@@ -197,8 +198,10 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     private fun isAndroidTV(): Boolean {
-        val uiMode = GoboxApplication.getAppContext().resources.configuration.uiMode
-        return (uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+        val context = GoboxApplication.getAppContext()
+        val uiMode = context.resources.configuration.uiMode
+        return (uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION ||
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -257,7 +260,12 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 }
             }
             "notifyLowMemory" -> {
+                scope.launch { packagesMutex.withLock { packages = emptyList() } }
                 GlobalState.notifyLowMemory()
+                result.success(true)
+            }
+            "releaseCodePages" -> scope.launch {
+                withContext(Dispatchers.IO) { Core.dropCodePages() }
                 result.success(true)
             }
             "updateExcludeFromRecents" -> {

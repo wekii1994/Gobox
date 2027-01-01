@@ -1,8 +1,9 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:gobox/common/common.dart';
 import 'package:gobox/enum/enum.dart';
 import 'package:gobox/models/models.dart';
+import 'package:gobox/pages/toolbox/common.dart' show ToolNote;
 import 'package:gobox/providers/providers.dart';
 import 'package:gobox/state.dart';
 import 'package:gobox/views/icon_sets.dart';
@@ -572,6 +573,13 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
     );
   }
 
+  void _handleMove(int from, int to) => _change(() {
+    final order = List.of(_order);
+    order.insert(to, order.removeAt(from));
+    _order = order;
+    _reordered = true;
+  });
+
   Widget _buildItem(
     BuildContext context,
     RouteCatalogIndex catalog,
@@ -601,7 +609,13 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.bodySmall?.toLight,
             ),
-      trailing: _sorting
+      trailing: _sorting && globalState.isAndroidTV
+          ? TvReorderButtons(
+              index: index,
+              count: _order.length,
+              onMove: _handleMove,
+            )
+          : _sorting
           ? ReorderableDragStartListener(
               index: index,
               child: Padding(
@@ -719,12 +733,7 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
               ],
             ),
       itemCount: items.length,
-      onReorderItem: (oldIndex, newIndex) => _change(() {
-        final order = List.of(_order);
-        order.insert(newIndex, order.removeAt(oldIndex));
-        _order = order;
-        _reordered = true;
-      }),
+      onReorderItem: _handleMove,
       itemBuilder: (context, index) =>
           _buildItem(context, catalog, routes, items[index], index),
     );

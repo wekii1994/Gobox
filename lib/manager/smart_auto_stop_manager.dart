@@ -42,6 +42,7 @@ class _SmartAutoStopManagerState extends ConsumerState<SmartAutoStopManager> {
       _initConnectivityListener();
     }
     _initNativeNetworkListener();
+    _initProviderListeners();
     _syncSmartStopped();
   }
 
@@ -72,9 +73,7 @@ class _SmartAutoStopManagerState extends ConsumerState<SmartAutoStopManager> {
     service?.addNativeEventCallback(_nativeEventCallback);
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void _initProviderListeners() {
     ref.listenManual(vpnSettingProvider, (prev, next) {
       if (prev?.smartAutoStop != next.smartAutoStop ||
           prev?.smartAutoStopNetworks != next.smartAutoStopNetworks) {

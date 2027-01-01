@@ -185,6 +185,7 @@ class _PrimaryColorItemState extends ConsumerState<_PrimaryColorItem> {
       message: TextSpan(
         text: appLocalizations.deleteTip(appLocalizations.colorSchemes),
       ),
+      confirmText: appLocalizations.delete,
     );
     if (res != true) {
       return;
@@ -378,9 +379,7 @@ class _WallpaperItem extends StatelessWidget {
       ),
       subtitle: Text(
         appLocalizations.wallpaperDesc,
-        style: textTheme.bodySmall?.copyWith(
-          color: onSurfaceVariant.withValues(alpha: 0.7),
-        ),
+        style: textTheme.bodySmall?.copyWith(color: onSurfaceVariant.opacity80),
       ),
       onTap: () =>
           BaseNavigator.push(context, const WallpaperView(), isSolid: false),
@@ -407,9 +406,7 @@ class _HarmonyFontItem extends ConsumerWidget {
       ),
       subtitle: Text(
         appLocalizations.harmonyFontDesc,
-        style: textTheme.bodySmall?.copyWith(
-          color: onSurfaceVariant.withValues(alpha: 0.7),
-        ),
+        style: textTheme.bodySmall?.copyWith(color: onSurfaceVariant.opacity80),
       ),
       delegate: SwitchDelegate(
         value: useHarmonyFont,
@@ -442,9 +439,7 @@ class _PhosphorIconsItem extends ConsumerWidget {
       ),
       subtitle: Text(
         appLocalizations.phosphorIconsDesc,
-        style: textTheme.bodySmall?.copyWith(
-          color: onSurfaceVariant.withValues(alpha: 0.7),
-        ),
+        style: textTheme.bodySmall?.copyWith(color: onSurfaceVariant.opacity80),
       ),
       delegate: SwitchDelegate(
         value: usePhosphorIcons,
@@ -477,9 +472,7 @@ class _TrayIconInvertItem extends ConsumerWidget {
       ),
       subtitle: Text(
         appLocalizations.trayIconInvertDesc,
-        style: textTheme.bodySmall?.copyWith(
-          color: onSurfaceVariant.withValues(alpha: 0.7),
-        ),
+        style: textTheme.bodySmall?.copyWith(color: onSurfaceVariant.opacity80),
       ),
       delegate: SwitchDelegate(
         value: invertTrayIcon,

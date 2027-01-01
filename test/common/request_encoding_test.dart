@@ -62,7 +62,7 @@ void main() {
   setUpAll(() async {
     globalState.packageInfo = PackageInfo(
       appName: 'Gobox',
-      packageName: 'com.appshub.Gobox',
+      packageName: 'com.wekii.gobox',
       version: '1.0.0',
       buildNumber: '1',
     );

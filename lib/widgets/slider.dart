@@ -1,5 +1,6 @@
 import 'package:gobox/common/common.dart';
 import 'package:gobox/providers/providers.dart';
+import 'package:gobox/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,6 +45,19 @@ class _CommonSliderState extends ConsumerState<CommonSlider> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final isTv = globalState.isAndroidTV;
+    final slider = Slider(
+      min: widget.min,
+      max: widget.max,
+      divisions: widget.divisions,
+      value: widget.value.clamp(widget.min, widget.max),
+      onChanged: _handleChanged,
+      onChangeStart: (_) => widget.onActive?.call(true),
+      onChangeEnd: (value) {
+        widget.onChangeEnd?.call(value);
+        widget.onActive?.call(false);
+      },
+    );
     return SizedBox(
       height: 32,
       child: SliderTheme(
@@ -53,7 +67,12 @@ class _CommonSliderState extends ConsumerState<CommonSlider> {
           activeTrackColor: colorScheme.primary,
           inactiveTrackColor: colorScheme.primary.withValues(alpha: 0.2),
           thumbColor: colorScheme.primary,
-          overlayShape: SliderComponentShape.noOverlay,
+          overlayColor: isTv
+              ? colorScheme.primary.withValues(alpha: 0.3)
+              : null,
+          overlayShape: isTv
+              ? const RoundSliderOverlayShape(overlayRadius: 16)
+              : SliderComponentShape.noOverlay,
           tickMarkShape: SliderTickMarkShape.noTickMark,
           thumbShape: const RoundSliderThumbShape(
             enabledThumbRadius: 10,
@@ -62,18 +81,13 @@ class _CommonSliderState extends ConsumerState<CommonSlider> {
           ),
           trackShape: const RoundedRectSliderTrackShape(),
         ),
-        child: Slider(
-          min: widget.min,
-          max: widget.max,
-          divisions: widget.divisions,
-          value: widget.value.clamp(widget.min, widget.max),
-          onChanged: _handleChanged,
-          onChangeStart: (_) => widget.onActive?.call(true),
-          onChangeEnd: (value) {
-            widget.onChangeEnd?.call(value);
-            widget.onActive?.call(false);
-          },
-        ),
+        child: isTv
+            ? MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(navigationMode: NavigationMode.directional),
+                child: slider,
+              )
+            : slider,
       ),
     );
   }
